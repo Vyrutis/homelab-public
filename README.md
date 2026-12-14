@@ -39,43 +39,51 @@ One scrolling page (Home, Monitor, Storage, Network, CS2, Desktop) plus separate
 
 ## Services and what they are for
 
+Each entry says what the service is in plain words, then what it does here.
+
 **Media**
-- Jellyfin: movie and TV streaming.
-- Seerr: request portal for new movies and shows, wired to Sonarr and Radarr.
-- Sonarr, Radarr, Prowlarr, qBittorrent: library automation (monitoring, indexing, downloading). Indexers are not configured yet.
-- Immich: private photo and video library with phone backup, face and object search (Intel QSV/OpenVINO acceleration configured).
-- Audiobookshelf (`knygynas.lab`): audiobook and podcast server with progress sync to the phone app.
+- **Jellyfin**: a self-hosted alternative to Netflix. It streams the family's own movies and TV shows to TVs, phones and browsers, and remembers who has watched what.
+- **Seerr**: a "request a movie" page. Someone asks for a title there and it is handed to Sonarr or Radarr, which fetch it automatically.
+- **Sonarr / Radarr**: robots that look after a TV-show library (Sonarr) and a movie library (Radarr). They watch for new episodes and releases, then rename and file them neatly.
+- **Prowlarr**: one place that manages the list of sources Sonarr and Radarr search. Configure a source once and both apps use it (none are configured in this example).
+- **qBittorrent**: the download program that Sonarr and Radarr hand their jobs to. Finished files land on the media disk where Jellyfin can see them.
+- **Immich**: a private replacement for Google Photos. Phones back up pictures and videos to the NUC, and you can search them by face, place or what is in the photo.
+- **Audiobookshelf** (`knygynas.lab`): a server for audiobooks and podcasts. It remembers where you stopped, so the phone app resumes at the same spot.
 
 **Files and secrets**
-- Samba (+ Avahi): network share for the LAN and over Tailscale.
-- File Browser Quantum (`failai.lab`): web file manager.
-- Vaultwarden: password manager (Bitwarden-compatible), reachable on the tailnet only.
-- Backrest: web UI to browse and restore restic snapshots.
+- **Samba (+ Avahi)**: the standard Windows-style network folder. It makes one shared folder on the NUC appear in the file manager of any PC or phone on the network.
+- **File Browser Quantum** (`failai.lab`): a file manager in the browser. Upload, download and organise the server's files from any device without installing anything.
+- **Vaultwarden**: a password manager compatible with the Bitwarden apps. Passwords are stored on the home server instead of a company's cloud, and it is reachable only through Tailscale.
+- **Backrest**: a web page for the backups. It shows every saved snapshot and lets you browse and restore files from it.
 
 **Network and identity**
-- Pi-hole: DNS-level ad and tracker blocking, local name resolution.
-- tailnet-dns (CoreDNS): serves `*.lab` to Tailscale clients.
-- nginx: reverse proxy and TLS termination for all names, with Authentik forward auth.
-- Authentik: SSO provider (server, worker, PostgreSQL), applications and providers defined in a blueprint.
-- Tailscale: remote access, Tailscale SSH between the NUC and the desktop.
+- **Pi-hole**: a DNS server that blocks ads and trackers for every device in the house. It also gives the services their short local names.
+- **tailnet-dns (CoreDNS)**: a tiny name server for Tailscale. It makes the same `*.lab` names work when you are away from home.
+- **nginx**: the front door. Every request arrives here, it adds the HTTPS padlock, and it sends the visitor to the right service.
+- **Authentik**: single sign-on, one login for many apps. Admin pages sit behind it, so you sign in once instead of once per app.
+- **Tailscale**: a private network between your own devices over the internet. It is how phones and laptops reach the server from outside without opening any router ports.
 
 **Monitoring and operations**
-- Homepage: start page with live tiles for every service and for the NUC and desktop.
-- Uptime Kuma: availability checks and a public-style status page; alerts go to ntfy.
-- Prometheus, Grafana, node_exporter, cAdvisor, Glances: metrics, dashboards and alert rules (NUC rebooted, low memory, restart loops).
-- Dozzle: live container logs. Scrutiny: disk SMART health. Speedtest Tracker: scheduled internet speed tests.
-- ntfy: self-hosted push notifications. Diun: notifies about new image versions. Portainer: container management.
+- **Homepage**: the older start page, a grid of links with small live status tiles. It is being replaced by the custom dashboard above.
+- **Uptime Kuma**: checks every few seconds that each service answers, and shows the result on a status page. When something stops responding it sends a phone alert.
+- **Prometheus + Grafana (with node_exporter, cAdvisor, Glances)**: Prometheus records numbers over time (CPU, memory, temperature, traffic) and Grafana draws graphs from them. The small helper programs collect the numbers, and alerts fire on things like low memory or a restart loop.
+- **Dozzle**: a live view of container log output in the browser. It saves logging into the server to find out why something misbehaves.
+- **Scrutiny**: reads the health data built into hard drives and SSDs. It warns before a disk fails.
+- **Speedtest Tracker**: runs an internet speed test on a schedule and keeps the history. It shows whether the connection is slower than what the provider promises.
+- **ntfy**: a self-hosted push-notification service. Servers send it short messages, which pop up on the phone or the desktop.
+- **Diun**: watches for new versions of the container images in use. It sends a notice instead of upgrading anything by itself.
+- **Portainer**: a point-and-click view of all containers. You can start, stop and inspect them without typing commands.
 
 **Desktop integration** (the CachyOS/Hyprland PC)
-- `desktop.lab`: wake-on-LAN and remote shutdown panel.
-- `term.lab`: web terminal into the desktop (ttyd over Tailscale SSH, persistent tmux session), so tools such as Claude Code can be used from a phone or another computer.
-- `notes.lab` (container `notes-sync`): hub that keeps the notepad (`notes.json`: desktop widget, Super+N panel, notes app) identical on every computer. Append-only SQLite operation log behind a token API (also a sticky-note browser page for the phone, container `notes-web`, behind Authentik); each computer syncs at login, after each edit and every 5 minutes, and offline edits merge instead of overwriting.
-- `drop.lab` (`docker/drop`, docs in `docs/drop.md`): shared inbox to send files, text and links between the iPhone (Share sheet via Shortcut), desktop, Windows PC and laptop, stored on the NUC.
-- `lab` command and `lab-alerts` service: control the homelab from the desktop and show high-priority alerts as desktop notifications.
+- **`desktop.lab`**: a small page with a power button for the main PC. It can switch the computer on over the network (wake-on-LAN) and shut it down remotely.
+- **`term.lab`**: a terminal for the desktop in the browser (ttyd over Tailscale SSH, persistent tmux session). It lets you work on the PC from a phone or another computer, including tools such as Claude Code.
+- **`notes.lab`** (container `notes-sync`): keeps one notepad identical on every computer. Each computer syncs at login, after each edit and every 5 minutes, and offline edits are merged instead of overwritten (append-only SQLite operation log behind a token API). A sticky-note page for the phone (`notes-web`) sits behind Authentik.
+- **`drop.lab`** (`docker/drop`, docs in `docs/drop.md`): a shared inbox. Send a file, text or link from the iPhone share sheet, and pick it up on the desktop, Windows PC or laptop; it is stored on the NUC.
+- **`lab` command and `lab-alerts` service**: a command-line shortcut to control the homelab from the desktop. High-priority alerts appear as normal desktop notifications.
 
 **Other**
-- CS2 dashboard (`cs2.lab`, repo `cs2-dash`): live match page from Game State Integration plus demo statistics in Grafana.
-- Minecraft (Paper): configured, not started.
+- **CS2 dashboard** (`cs2.lab`, repo `cs2-dash`): a companion for the game Counter-Strike 2. It shows the live match from the game's built-in data feed and keeps statistics from past demos in Grafana.
+- **Minecraft (Paper)**: a Minecraft game server. It is configured but not started.
 
 ## Layout
 - `docker/<service>/compose.yaml`: Docker Compose stacks
