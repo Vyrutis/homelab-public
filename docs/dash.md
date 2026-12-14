@@ -26,6 +26,7 @@ Copied from the desktop setup-docs homenuc.md on 2026-12-14. Code: docker/dash. 
 - Switches are fully round in every theme. No browser pop-ups anywhere: `D.confirm()` in `shell.js` is an in-page dialog (Drop and desktop-control have the same dialog). Turning a service off no longer asks; Restart, Shut down and Reset do.
 - Administration page: tiles from the `admin` list in `config.json` (group, name, icon, url, note), grouped Media / Downloads / Network and identity / Monitoring / System. Route `/admin` in `server.py`, nav item `Admin` in `shell.js`.
 - One homepage: this dash is served at `home.lab`; `dash.lab` redirects. Homepage (the gethomepage app) is stopped. Its `homepage-dockerproxy` container stays running on purpose: Uptime Kuma's Docker host points at it (stopping it made 15 container monitors go red). The two Kuma monitors for Homepage were deleted (DB backup `/srv/kuma/kuma.db.bak-onehome-2026-12-14`).
+- Screenshots in `docs/img/dash-*.png` were rendered with headless Zen against the NUC's :8097 through an ssh tunnel (no login needed on that port).
 
 ## ntfy topic renamed (2026-12-14)
 - Topic is now `<ntfy-topic>` (was a random 18-char name; user wanted something typeable on the iPhone). Changed in NUC `~/docker/{ntfy/topic.txt,diun/.env,cs2/.env,monitoring/grafana/provisioning/alerting/ntfy.yml}` and `/srv/scrutiny/config/scrutiny.yaml` (`.bak-2026-12-14` next to each), and desktop `~/.config/homelab/ntfy-topic`. Diun, cs2-dash, Grafana, Scrutiny restarted. Phone must subscribe to `<ntfy-topic>` (old topic is dead).

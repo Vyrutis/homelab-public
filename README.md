@@ -4,11 +4,25 @@ Configuration and operating notes for a private, self-hosted home server: an Int
 
 The start page is a custom dashboard (`home.lab`, `docker/dash`): server vitals, links to every service group, and desktop power and CS2 tiles.
 
+![Dashboard home](docs/img/dash-home.png)
 
 | Monitoring | Administration | Settings | Phone |
 |---|---|---|---|
+| ![Monitoring](docs/img/dash-monitoring.png) | ![Administration](docs/img/dash-admin.png) | ![Settings](docs/img/dash-settings.png) | ![Phone](docs/img/dash-phone.png) |
 
 One scrolling page (Home, Monitor, Storage, Network, CS2, Desktop) plus separate Administration and Settings pages. Administration is an icon tile for the admin page of every app. Dialogs are in-page, in the dashboard's own style.
+
+## Hardware
+
+| Part | Detail |
+|---|---|
+| Machine | Intel NUC8i3BEK2 (Bean Canyon), BIOS BECFL357.86A.0089 |
+| CPU | Intel Core i3-8109U, 2 cores / 4 threads, 3.0 GHz, 28 W |
+| Graphics | Intel Iris Plus 655 (used for Jellyfin and Immich hardware transcoding via QSV/OpenVINO) |
+| Memory | 24 GB DDR4 SO-DIMM |
+| System disk | Samsung MZALQ512HALU 512 GB NVMe (OS, Docker, app data, restic repository) |
+| Media disk | Seagate Barracuda ST2000DM008 2 TB 3.5" HDD in a USB enclosure, ext4, mounted at `/data` (no redundancy, not in the restic backup) |
+| Network | Intel I219-V gigabit Ethernet (wired to the router); Intel Wireless-AC (CNVi) not used |
 
 ## Overview
 
