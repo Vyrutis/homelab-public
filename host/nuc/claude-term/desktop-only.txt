@@ -1,0 +1,8 @@
+claudelog
+cs2-dash
+hs-unify
+minion-launcher
+password-vault
+steam-hub
+homepi
+nuc

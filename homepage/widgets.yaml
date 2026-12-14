@@ -1,8 +1,0 @@
-- greeting:
-    text_size: xl
-    text: Homelab
-- datetime:
-    text_size: md
-    format:
-      timeStyle: short
-      dateStyle: medium

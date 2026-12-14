@@ -4,3 +4,4 @@ cache-file: "/var/cache/ntfy/cache.db"
 cache-duration: "168h"
 behind-proxy: true
 upstream-base-url: "https://ntfy.sh"
+template-dir: "/etc/ntfy/templates"

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Monthly restore test (added 2026-12-14). Restores from both restic repos into a temp dir:
+#  - newest Vaultwarden backup DB from the latest snapshot -> sqlite integrity_check
+#  - 3 random files from the oldest snapshot, with restic --verify (content hashes)
+#  - 1 file from the USB HDD copy (/data/backups/restic)
+# Success: normal-priority ntfy message. Failure: exits non-zero -> notify-failure@ alert.
+set -euo pipefail
+set -a; source /etc/homenuc-backup.env; set +a
+export RESTIC_PASSWORD_FILE=/etc/restic-password
+T=$(mktemp -d /var/tmp/restore-test.XXXXXX); trap "rm -rf $T" EXIT
+
+latest=$(restic snapshots --tag homenuc --json | python3 -c "import json,sys;s=json.load(sys.stdin);print(max(s,key=lambda x:x[\"time\"])[\"short_id\"])")
+vw=$(restic ls "$latest" /srv/vaultwarden | grep -E "/db_[^/]*\.sqlite3$" | sort | tail -1)
+[ -n "$vw" ] || { echo "no Vaultwarden backup DB in snapshot $latest"; exit 1; }
+restic restore "$latest" --target "$T/vw" --include "$vw" --verify >/dev/null
+ok=$(sqlite3 "$T/vw$vw" "pragma integrity_check;")
+[ "$ok" = "ok" ] || { echo "Vaultwarden DB integrity: $ok"; exit 1; }
+users=$(sqlite3 "$T/vw$vw" "select count(*) from users;")
+
+oldest=$(restic snapshots --tag homenuc --json | python3 -c "import json,sys;s=json.load(sys.stdin);print(min(s,key=lambda x:x[\"time\"])[\"short_id\"])")
+mapfile -t files < <(restic ls --long --recursive "$oldest" /home/user/docker | awk "\$1 ~ /^-/ && \$4 > 0 {print \$NF}" | shuf -n 3)
+[ "${#files[@]}" -eq 3 ] || { echo "could not pick 3 files from $oldest"; exit 1; }
+inc=(); for f in "${files[@]}"; do inc+=(--include "$f"); done
+restic restore "$oldest" --target "$T/old" "${inc[@]}" --verify >/dev/null
+for f in "${files[@]}"; do [ -s "$T/old$f" ] || { echo "restored file empty/missing: $f"; exit 1; }; done
+
+hdd=$(restic -r /data/backups/restic snapshots --json | python3 -c "import json,sys;s=json.load(sys.stdin);print(max(s,key=lambda x:x[\"time\"])[\"short_id\"])")
+restic -r /data/backups/restic restore "$hdd" --target "$T/hdd" --include /home/user/docker/ntfy/compose.yaml --verify >/dev/null
+[ -s "$T/hdd/home/user/docker/ntfy/compose.yaml" ] || { echo "HDD copy restore failed"; exit 1; }
+
+msg="Vaultwarden DB ($latest) ok, $users user(s). 3 old files from $oldest ok. HDD copy ($hdd) ok."
+echo "$msg"
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+curl -fsS -m 15 -H "Title: Backup restore test passed" -H "Tags: white_check_mark" -d "$(printf "Backups can be restored.\n\n%s" "$msg")" "http://127.0.0.1:8083/$topic" >/dev/null

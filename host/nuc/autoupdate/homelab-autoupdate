@@ -3,7 +3,7 @@
 # Never touches databases, Immich, Pi-hole, Authentik, Vaultwarden, Jellyfin, *arr: those stay manual (lab update).
 # ntfy goes first so it is back up before the summary is sent.
 set -u
-SAFE=(ntfy homepage kuma dozzle scrutiny speedtest)
+SAFE=(ntfy kuma dozzle scrutiny speedtest)
 topic=$(cat /home/user/docker/ntfy/topic.txt)
 updated=() failed=()
 for d in "${SAFE[@]}"; do
@@ -21,10 +21,10 @@ for d in "${SAFE[@]}"; do
   [ -n "$bad" ] && failed+=("$d not healthy: $bad")
 done
 docker image prune -f >/dev/null 2>&1
-if [ ${#failed[@]} -gt 0 ]; then prio=high; title="homelab: auto-update problem"
-elif [ ${#updated[@]} -gt 0 ]; then prio=default; title="homelab: auto-update done"
+if [ ${#failed[@]} -gt 0 ]; then prio=high; title="Auto-update problem"; sum="Some updates did not go through."
+elif [ ${#updated[@]} -gt 0 ]; then prio=default; title="Auto-update done"; sum="Updated: ${updated[*]}."
 else exit 0; fi   # nothing new, nothing broken: stay quiet
-msg="Updated: ${updated[*]:-none}"
+msg="$sum"$'\n\n'"Updated: ${updated[*]:-none}"
 [ ${#failed[@]} -gt 0 ] && msg+=$'\n'"Problems: $(printf '%s; ' "${failed[@]}")"$'\nLogs: lab logs <name>'
 curl -fsS -m 15 -H "Title: $title" -H "Priority: $prio" -H "Tags: package" -d "$msg" "http://127.0.0.1:8083/$topic" >/dev/null
 exit 0   # problems were already sent above; OnFailure is only for crashes of this script

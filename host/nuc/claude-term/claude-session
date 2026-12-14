@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# claude.lab terminal entry point (ttyd -a): `claude-session <project> [resume-id]`.
+# One tmux session per project (p-<project>), so several agents run side by side and each browser tab attaches to its own.
+# The URL argument is untrusted: only a plain name of an existing git repo in ~/Projects is accepted.
+export TERM=xterm-256color PATH="$HOME/.local/bin:$PATH"
+name="${1:-homelab}"; rid="${2:-}"
+[[ "$name" =~ ^[A-Za-z0-9_-]+$ && -d "$HOME/Projects/$name/.git" ]] || { echo "unknown project: ${name:0:40}"; sleep 5; exit 1; }
+[[ -z "$rid" || "$rid" =~ ^[0-9a-f-]{36}$ ]] || rid=""
+s="p-$name"
+if ! tmux has-session -t "=$s" 2>/dev/null; then
+  if [ -n "$rid" ]; then tmux new-session -d -s "$s" -c "$HOME/Projects/$name" -- bash -c 'claude --resume "$1"; exec bash' _ "$rid"
+  else tmux new-session -d -s "$s" -c "$HOME/Projects/$name" -- bash -c 'claude; exec bash'; fi
+fi
+exec tmux attach -t "=$s"

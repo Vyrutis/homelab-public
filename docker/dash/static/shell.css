@@ -252,3 +252,41 @@ main{gap:20px}
 .dlg-b{display:flex;gap:10px;justify-content:flex-end}
 .dlg-b button{border-radius:999px;padding:9px 20px;font-weight:600}
 .dlg-ok{background:var(--acc);color:var(--on-acc);border-color:transparent}
+
+/* ---- phone & touch controls ---- */
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+a,button,summary,label,[role=button]{touch-action:manipulation}
+@media(hover:none){.qa kbd,.launch kbd{display:none}}
+.install{display:flex;align-items:center;gap:14px;justify-content:space-between;margin:0 var(--s2);padding:14px 16px;background:var(--acc-soft);border:1px solid var(--acc-line);border-radius:var(--r)}
+.install[hidden]{display:none}
+.install b{display:block;font-size:15px}.install span{display:block;color:var(--dim);font-size:13px;margin-top:2px}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + var(--nav-h,0px) + 6px);width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--card);border:1px solid var(--line);box-shadow:var(--pop-shadow);z-index:9;pointer-events:none;
+  opacity:calc(var(--p,0));transform:translateY(calc(var(--p,0)*36px - 30px)) scale(calc(.5 + var(--p,0)*.5));transition:opacity .15s}
+.ptr span{position:absolute;inset:8px;border-radius:50%;border:2px solid var(--dim);border-top-color:var(--acc)}
+.ptr.rdy span{border-color:var(--acc)}.ptr.spin span{animation:ptrs .7s linear infinite}
+@keyframes ptrs{to{transform:rotate(360deg)}}
+html[data-app] body{overscroll-behavior-y:none;-webkit-user-select:none;user-select:none}
+html[data-app] input,html[data-app] textarea{-webkit-user-select:text;user-select:text}
+@media(max-width:720px){
+  input,textarea,select{font-size:16px!important}                          /* under 16 px iOS zooms the page on focus */
+  button,.btn{min-height:44px}
+  .edit,.seg button,.chip,.achips button,.qa button{min-height:44px}
+  .seg button{padding:8px 16px}
+  .qa{display:grid;grid-template-columns:1fr 1fr;gap:10px}.qa button{flex:none;font-size:15px;padding:10px 12px}
+  .qa button[data-a=off]{border-color:var(--bad)}
+  #nav .tabs{padding-top:4px}
+  #nav .tabs a,#nav .morebtn{min-height:52px;font-size:11px;gap:3px;flex-direction:column;justify-content:center;align-items:center}
+  #nav .tabs a:active,#nav .morebtn:active{background:var(--acc-soft)}
+  .morepop a{min-height:48px}
+  #sec-desktop .act{padding:18px 20px;min-height:76px}
+  #sec-desktop .act:active:not(:disabled){transform:scale(.98)}
+  #sec-desktop .acts{grid-template-columns:1fr}
+  #sec-desktop .dhero .big{font-size:28px}
+  .launch{flex:1 1 100%;max-width:none}.launch input{min-height:48px}
+  .app{min-height:56px}
+  html[data-app] #nav{padding-top:env(safe-area-inset-top);height:calc(var(--nav-h) + env(safe-area-inset-top))}
+  html[data-app] body{padding-top:calc(var(--nav-h) + env(safe-area-inset-top))}
+}
+.install button{white-space:nowrap;flex:none}
+#sec-desktop .act[hidden]{display:none}
+.card>h2>span{margin-left:10px}

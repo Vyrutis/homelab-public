@@ -16,7 +16,7 @@ services:
       - default
       - arr               # sonarr/radarr/prowlarr/qbittorrent/seerr/grafana/scrutiny/speedtest by container name
       - pihole
-      - homepage_default  # homepage-dockerproxy (read-only, containers only) for container-state monitors
+      - dash_default      # dash-dockerproxy-ro (read-only, containers only) for container-state monitors
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
@@ -27,5 +27,5 @@ networks:
     external: true
   arr:
     external: true
-  homepage_default:
+  dash_default:
     external: true

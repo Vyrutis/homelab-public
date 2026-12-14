@@ -73,6 +73,24 @@
    "category": "Downloads"
   },
   {
+   "name": "Bazarr",
+   "icon": "icons/bazarr.png",
+   "url": "https://subs.lab",
+   "category": "Downloads"
+  },
+  {
+   "name": "Cleanuparr",
+   "icon": "icons/cleanuparr.png",
+   "url": "https://cleanuparr.lab",
+   "category": "Downloads"
+  },
+  {
+   "name": "Claude",
+   "icon": "icons/claude.png",
+   "url": "https://claude.lab",
+   "category": "System"
+  },
+  {
    "name": "Backups",
    "icon": "icons/backrest.png",
    "url": "https://backups.lab",
@@ -97,6 +115,12 @@
    "category": "Monitoring"
   },
   {
+   "name": "Price watch",
+   "icon": "icons/changedetection.png",
+   "url": "https://stebeti.lab",
+   "category": "Monitoring"
+  },
+  {
    "name": "Logs",
    "icon": "icons/dozzle.png",
    "url": "https://logs.lab",
@@ -106,12 +130,6 @@
    "name": "Disks",
    "icon": "icons/scrutiny.png",
    "url": "https://disks.lab",
-   "category": "Monitoring"
-  },
-  {
-   "name": "Portainer",
-   "icon": "icons/portainer.png",
-   "url": "https://portainer.lab",
    "category": "Monitoring"
   },
   {
@@ -228,9 +246,6 @@
   "Backups gate": {
    "icon": "backrest"
   },
-  "Portainer gate": {
-   "icon": "portainer"
-  },
   "Prometheus gate": {
    "icon": "prometheus"
   },
@@ -272,11 +287,6 @@
    "icon": "backrest",
    "url": "https://backups.lab"
   },
-  "portainer": {
-   "container": "portainer",
-   "icon": "portainer",
-   "url": "https://portainer.lab"
-  },
   "dozzle": {
    "container": "dozzle",
    "icon": "dozzle",
@@ -314,10 +324,6 @@
    "container": "node-exporter",
    "icon": "prometheus"
   },
-  "cadvisor": {
-   "container": "cadvisor",
-   "icon": "cadvisor"
-  },
   "glances": {
    "container": "glances",
    "icon": "glances"
@@ -336,6 +342,21 @@
   },
   "Internet": {
    "icon": "tailscale"
+  },
+  "Bazarr": {
+   "container": "bazarr",
+   "icon": "bazarr",
+   "url": "https://subs.lab"
+  },
+  "Cleanuparr": {
+   "container": "cleanuparr",
+   "icon": "cleanuparr",
+   "url": "https://cleanuparr.lab"
+  },
+  "changedetection": {
+   "container": "changedetection",
+   "icon": "changedetection",
+   "url": "https://stebeti.lab"
   }
  },
  "protected": [
@@ -470,13 +491,6 @@
    "icon": "icons/dozzle.png",
    "url": "https://logs.lab",
    "note": "Container logs"
-  },
-  {
-   "group": "System",
-   "name": "Portainer",
-   "icon": "icons/portainer.png",
-   "url": "https://portainer.lab/#!/settings",
-   "note": "Containers, stacks, users"
   },
   {
    "group": "System",

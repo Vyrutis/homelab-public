@@ -3,5 +3,5 @@
 unit="${1:-unknown}"
 topic=$(cat /home/user/docker/ntfy/topic.txt)
 tail=$(journalctl -u "$unit" -n 8 --no-pager -o cat 2>/dev/null | tail -c 600)
-curl -fsS -m 15 -H "Title: homelab: $unit failed" -H "Priority: high" -H "Tags: warning" \
-  -d "$tail" "http://127.0.0.1:8083/$topic" >/dev/null
+curl -fsS -m 15 -H "Title: Problem: ${unit%.service}" -H "Priority: high" -H "Tags: warning" \
+  -d "$(printf "%s failed on the server. Tap for details.\n\n%s" "${unit%.service}" "$tail")" "http://127.0.0.1:8083/$topic" >/dev/null

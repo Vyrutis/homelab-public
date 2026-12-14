@@ -9,9 +9,12 @@ services:
       TZ: Etc/UTC
     ports:
       - "127.0.0.1:5055:5055"
-    networks: [default, arr]
+    networks: [default, arr, ntfy]
     volumes:
       - /srv/seerr/config:/app/config
 networks:
   arr:
+    external: true
+  ntfy:
+    name: ntfy_default
     external: true

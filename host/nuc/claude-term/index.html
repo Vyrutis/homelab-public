@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Claude</title>
+<style>
+:root{--bg:#14120f;--bg2:#1c1a16;--card:#211e19;--line:#34302a;--tx:#f1ece4;--mu:#a59d90;--acc:#d97757;--ok:#7fc77f;--warn:#e8b04a;--r:16px;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:inherit;text-decoration:none}button,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;padding:12px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line);background:var(--bg2);position:sticky;top:0;z-index:5}
+header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+header .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:11px;padding:8px 14px;cursor:pointer;min-height:40px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--acc)}.btn.pri{background:var(--acc);border-color:var(--acc);color:#1a110c;font-weight:600}
+.btn[disabled]{opacity:.5;cursor:default}
+main{padding:16px max(16px,env(safe-area-inset-left)) 40px;max-width:1100px;margin:0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-size:18px;display:flex;align-items:center;gap:10px}
+.meta{color:var(--mu);font-size:13px}
+.badge{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mu);white-space:nowrap}
+.badge.working{color:var(--acc);border-color:var(--acc)}.badge.needs{color:#1a110c;background:var(--warn);border-color:var(--warn);font-weight:600}.badge.idle{color:var(--ok);border-color:#35563a}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block;flex:none}
+.dot.working{background:var(--acc);animation:p 1.2s infinite}.dot.needs{background:var(--warn)}.dot.idle{background:var(--ok)}
+@keyframes p{50%{opacity:.35}}
+.prompt{font-size:13.5px;color:var(--tx);background:var(--bg2);border-radius:10px;padding:8px 10px;max-height:4.6em;overflow:hidden}
+.chats{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.chats a{display:flex;gap:8px;justify-content:space-between;padding:5px 2px;border-top:1px solid var(--line);color:var(--mu)}
+.chats a span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chats a:hover{color:var(--tx)}
+.row{display:flex;gap:8px;align-items:flex-end}
+textarea{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:11px;padding:9px 11px;resize:vertical;min-height:44px;max-height:240px}
+.off{opacity:.55}
+.note{color:var(--mu);font-size:13px;margin:22px 2px 0}
+.chips{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none;padding:2px}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 12px;white-space:nowrap;min-height:36px}
+.chip.cur{border-color:var(--acc)}
+#view{display:none;flex-direction:column;height:100dvh}
+#view iframe{flex:1;border:0;width:100%;background:#000}
+#taskbar{display:none;padding:10px 16px;border-top:1px solid var(--line);background:var(--bg2);gap:8px;align-items:flex-end}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;display:none;z-index:9}
+</style></head><body>
+<div id="list">
+  <header><h1>Claude</h1><span class="sp"></span><span class="meta" id="upd"></span></header>
+  <main><div class="grid" id="grid"></div><p class="note" id="more"></p></main>
+</div>
+<div id="view">
+  <header>
+    <a class="btn" href="/" aria-label="All projects">&larr; All</a>
+    <div class="chips" id="chips"></div>
+    <button class="btn" id="tbtn">Task</button>
+  </header>
+  <iframe id="term" title="Claude terminal" allow="clipboard-read; clipboard-write"></iframe>
+  <div id="taskbar"><textarea id="vtask" rows="2" placeholder="Give this agent a task, then switch to another project"></textarea><button class="btn pri" id="vsend">Send</button></div>
+</div>
+<div id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s);
+const cur=(location.pathname.match(/^\/p\/([\w-]+)/)||[])[1];
+const LBL={working:'Working',needs:'Needs you',idle:'Idle',off:'Not running'};
+let DATA=null;
+const ago=t=>{if(!t)return'';const s=Math.max(0,DATA.now-t);return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h ago':Math.floor(s/86400)+' d ago'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+async function send(project,text,btn){
+  if(!text.trim())return false;if(btn)btn.disabled=true;
+  try{const r=await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'claude-projects'},body:JSON.stringify({project,text})});
+    const j=await r.json();toast((j.ok?project+': ':'')+j.message);load();return j.ok}
+  catch(e){toast('Could not reach the server');return false}finally{if(btn)btn.disabled=false}
+}
+function card(p){
+  const st=p.state,since=p.since?` &middot; ${ago(p.since)}`:'';
+  const chats=p.chats.map(c=>`<a href="/p/${p.name}?resume=${c.id}" title="${esc(c.title)}"><span>${esc(c.title)}</span><span>${ago(c.ts)}</span></a>`).join('');
+  return `<section class="card" data-p="${p.name}">
+    <h2>${p.name}<span class="badge ${st}">${LBL[st]}${since}</span></h2>
+    <div class="meta">${esc(p.branch)}${p.dirty?` &middot; ${p.dirty} uncommitted`:''}</div>
+    ${p.prompt&&st!=='off'?`<div class="prompt">${esc(p.prompt)}</div>`:''}
+    <div class="row"><a class="btn pri" href="/p/${p.name}">${p.running?'Open':'Start'}</a></div>
+    ${!p.running&&!p.trusted?`<div class="meta">Open it once and answer Claude's trust question, then you can send tasks from here.</div>`:''}
+    <div class="row"><textarea rows="1" placeholder="Give it a task&hellip;" aria-label="Task for ${p.name}"></textarea><button class="btn" data-send>Send</button></div>
+    ${chats?`<div class="chats">${chats}</div>`:''}</section>`;
+}
+function render(){
+  if(!DATA)return;
+  if(!cur){
+    const act=document.activeElement;if(act&&act.tagName==='TEXTAREA'&&act.value)return;   // never wipe what is being typed
+    const keep={};document.querySelectorAll('.card textarea').forEach(t=>{if(t.value)keep[t.closest('.card').dataset.p]=t.value});
+    $('#grid').innerHTML=[...DATA.projects].sort((a,b)=>({needs:0,working:1,idle:2,off:3}[a.state]-{needs:0,working:1,idle:2,off:3}[b.state])).map(card).join('');
+    for(const k in keep){const t=document.querySelector(`.card[data-p="${k}"] textarea`);if(t)t.value=keep[k]}
+    $('#more').textContent=DATA.desktop_only.length?'Not on the NUC yet: '+DATA.desktop_only.join(', ')+'. Each needs a deploy key before it can move here.':'';
+    $('#upd').textContent='';
+  }else{
+    $('#chips').innerHTML=DATA.projects.map(p=>`<a class="chip ${p.name===cur?'cur':''}" href="/p/${p.name}"><span class="dot ${p.state}"></span>${p.name}</a>`).join('');
+  }
+}
+async function load(){try{DATA=await (await fetch('/api/projects')).json();render()}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-send]');if(!b)return;
+  const c=b.closest('.card'),ta=c.querySelector('textarea');send(c.dataset.p,ta.value,b).then(ok=>{if(ok)ta.value=''})});
+if(cur){
+  $('#list').style.display='none';$('#view').style.display='flex';document.title='Claude · '+cur;
+  const q=new URLSearchParams(location.search).get('resume');
+  $('#term').src='/t/?arg='+encodeURIComponent(cur)+(q&&/^[0-9a-f-]{36}$/.test(q)?'&arg='+q:'');
+  $('#tbtn').onclick=()=>{const t=$('#taskbar');t.style.display=t.style.display==='flex'?'none':'flex';if(t.style.display==='flex')$('#vtask').focus()};
+  $('#vsend').onclick=async()=>{if(await send(cur,$('#vtask').value,$('#vsend'))){$('#vtask').value='';$('#taskbar').style.display='none'}};
+}
+load();setInterval(load,4000);
+</script></body></html>

@@ -23,22 +23,6 @@ services:
       - --web.listen-address=:9100
     volumes:
       - /:/host:ro,rslave
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
-    container_name: cadvisor
-    restart: unless-stopped
-    network_mode: host
-    command: ["--port=8082", "--housekeeping_interval=30s", "--docker_only=true"]
-    healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/healthz"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
   grafana:
     image: grafana/grafana-oss:latest
     container_name: grafana

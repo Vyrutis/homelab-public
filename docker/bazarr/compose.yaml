@@ -1,0 +1,15 @@
+# Bazarr: subtitles for Sonarr/Radarr (subs.lab, Authentik forward auth). Added 2026-12-14.
+services:
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:latest
+    container_name: bazarr
+    restart: unless-stopped
+    environment: {PUID: "1000", PGID: "1000", TZ: Etc/UTC}
+    ports: ["127.0.0.1:6767:6767"]
+    volumes:
+      - /srv/bazarr/config:/config
+      - /data:/data
+    networks: [arr]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+networks:
+  arr: {external: true}

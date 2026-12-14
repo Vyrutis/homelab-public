@@ -1,0 +1,16 @@
+# Cleanuparr: removes stalled/fake/malware downloads and makes Sonarr/Radarr search again (cleanuparr.lab, Authentik). Added 2026-12-14.
+services:
+  cleanuparr:
+    image: ghcr.io/cleanuparr/cleanuparr:latest
+    container_name: cleanuparr
+    restart: unless-stopped
+    environment: {PUID: "1000", PGID: "1000", TZ: Etc/UTC, PORT: "11011"}
+    ports: ["127.0.0.1:11011:11011"]
+    volumes:
+      - /srv/cleanuparr/config:/config
+      - /data:/data
+    networks: [arr, ntfy]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+networks:
+  arr: {external: true}
+  ntfy: {name: ntfy_default, external: true}

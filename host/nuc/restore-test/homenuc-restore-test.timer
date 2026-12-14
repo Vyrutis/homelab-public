@@ -1,0 +1,8 @@
+[Unit]
+Description=monthly restore test (first Saturday, 11:00)
+[Timer]
+OnCalendar=Sat *-*-01..07 11:00
+Persistent=true
+RandomizedDelaySec=20m
+[Install]
+WantedBy=timers.target

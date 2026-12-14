@@ -9,7 +9,7 @@ async function status(){
   const d=await j('api/desktop').catch(()=>({up:null}));up=d.up;
   $('kdot').className='dot '+(up===true?'ok':up===false?'bad':'warn');
   $('ktxt').textContent=up===true?'Desktop is on':up===false?'Desktop is off':'Status unknown';
-  $('bwake').disabled=up===true;$('bwake').querySelector('b').textContent=up===true?'Already on':'Wake up';$('bwake').querySelector('span').textContent=up===true?'The desktop is running':'Sends a Wake-on-LAN packet';$('boff').disabled=up===false;$('bterm').style.opacity=up===false?.45:1;
+  $('bwake').hidden=up===true;$('boff').hidden=up===false;$('bwake').disabled=false;$('bwake').querySelector('b').textContent=up===true?'Already on':'Wake up';$('bwake').querySelector('span').textContent=up===true?'The desktop is running':'Sends a Wake-on-LAN packet';$('bterm').style.opacity=up===false?.45:1;
 }
 async function act(a){say(a==='wake'?'Wake sent...':'Shutdown requested...');
   const r=await post('api/desktop/'+a,{}).catch(e=>({message:'error: '+e}));

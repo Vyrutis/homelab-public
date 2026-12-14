@@ -6,12 +6,12 @@ prev=$(journalctl -b -1 --no-pager -o short-iso 2>/dev/null)
 last=$(tail -n 1 <<<"$prev" | cut -c1-25)
 if grep -q "Journal stopped" <<<"$prev"; then
   how=$(grep -o -E "Reached target (System Power Off|System Reboot|Reboot|System Halt)" <<<"$prev" | tail -1)
-  state=clean; title="homelab restarted: ${how:-clean shutdown}"; pri=default; tag=information_source
+  state=clean; title="Server restarted"; sum="Server restarted normally (${how:-clean shutdown})."; pri=default; tag=information_source
 else
-  state=UNCLEAN; title="homelab CRASHED or lost power"; pri=urgent; tag=rotating_light
+  state=UNCLEAN; title="Server crashed or lost power"; sum="Server shut down without warning."; pri=urgent; tag=rotating_light
 fi
 trail=$(tail -n 3 "$D/trail.log" 2>/dev/null)
-body=$(printf 'Previous boot: %s, last journal entry %s\nLast heartbeats:\n%s' "$state" "$last" "$trail")
+body=$(printf '%s\n\nPrevious boot: %s, last journal entry %s\nLast heartbeats:\n%s' "$sum" "$state" "$last" "$trail")
 echo "$(date +%FT%T) boot: previous=$state last_entry=$last" >> "$D/boots.log"
 printf '%s\n' "$body" >> "$D/boots.log"
 topic=$(cat /home/user/docker/ntfy/topic.txt)

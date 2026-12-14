@@ -6,3 +6,9 @@ backups
 term
 knygynas
 cs2
+notes
+dash
+drop
+subs
+cleanuparr
+stebeti

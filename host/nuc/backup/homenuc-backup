@@ -15,6 +15,9 @@ restic backup --tag homenuc --exclude-caches \
   --exclude /srv/arr/*/logs --exclude /srv/arr/*/MediaCover --exclude /srv/arr/*/Backups --exclude /srv/arr/*/Definitions --exclude /srv/jellyfin/config.fresh --exclude /srv/jellyfin/import --exclude /srv/vaultwarden/db.sqlite3-wal \
   --exclude /srv/authentik/postgres \
   /srv/jellyfin/config /srv/pihole /srv/kuma /srv/vaultwarden /srv/audiobookshelf /srv/grafana /srv/homepage \
-  /srv/immich/library /srv/share /srv/arr /srv/authentik /srv/portainer /srv/seerr /srv/filebrowser /srv/ntfy /srv/scrutiny/config /srv/speedtest/config /srv/backrest/config /srv/minecraft/data /srv/cs2dash/data /srv/notes-sync /srv/drop $D /home/user/docker /etc/restic-password
+  /srv/immich/library /srv/share /srv/arr /srv/authentik /srv/portainer /srv/seerr /srv/filebrowser /srv/ntfy /srv/scrutiny/config /srv/speedtest/config /srv/backrest/config /srv/minecraft/data /srv/cs2dash/data /srv/notes-sync /srv/drop /srv/bazarr/config /srv/cleanuparr/config /srv/changedetection/data $D /home/user/docker /etc/restic-password
 restic forget --tag homenuc --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+# second copy on the USB HDD (separate disk)
+restic -r /data/backups/restic copy --from-repo /srv/backups/restic --from-password-file /etc/restic-password
+restic -r /data/backups/restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 chown -R user:user /srv/backups/restic /srv/backups/dumps

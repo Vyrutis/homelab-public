@@ -8,8 +8,8 @@ new=$(docker ps -a --format '{{.Names}}' | xargs -r docker inspect -f '{{.Name}}
 while read -r name count; do
   old=$(awk -v n="$name" '$1==n{print $2}' "$state")
   if [ -n "$old" ] && [ "$((count - old))" -gt 2 ]; then
-    curl -s -o /dev/null -H "Title: homelab: $name keeps restarting" -H "Priority: high" \
-      -d "$((count - old)) restarts in the last 5 min (total $count). Logs: logs.lab or: lab logs $name" \
+    curl -s -o /dev/null -H "Title: $name keeps restarting" -H "Priority: high" \
+      -d "$(printf '%s restarted %s times in 5 min.\n\nTotal restarts: %s\nLogs: logs.lab or: lab logs %s' "$name" "$((count - old))" "$count" "$name")" \
       "http://127.0.0.1:8083/$topic"
   fi
 done <<< "$new"

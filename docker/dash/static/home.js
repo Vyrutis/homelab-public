@@ -26,8 +26,10 @@ const SPANS = {apps: [12, 12, 12], services: [5, 7, 12], nuc: [4, 5, 12], drop: 
 const HALF = new Set(['desktop', 'cs2', 'backups', 'speed']);          // two per row in Focus
 const MARKUP = {
   apps: () => `<section class="card"><h2>${I('apps')}Apps <span><a href="settings#apps">Customize</a></span></h2><div class="achips" id="achips"></div><div class="agroups" id="agroups"><div class="sk" style="height:150px;grid-column:1/-1"></div></div></section>`,
-  services: () => `<section class="card"><h2>${I('server')}Services <span id="svsum"></span></h2><div id="svdots"><div class="sk" style="height:60px"></div></div><div class="collapse" id="svwrap"><div id="svlist"></div></div><div id="svhint" class="dim small">Hover a dot to peek, click a name to see its items.</div><a href="#" id="hidtog" class="dim small">Show hidden</a></section>`,
-  nuc: () => `<section class="card"><h2>${I('cpu')}NUC <span id="nucup"></span></h2><div class="stats" id="nuc"><div class="sk" style="height:150px;grid-column:span 2"></div></div><a class="dim small" href="#monitoring" style="display:inline-block;margin-top:10px">24 h history and top containers</a></section>`,
+  services: () => `<section class="card"><h2>${I('server')}Services <span id="svsum"></span></h2>
+    <button type="button" class="svhead" id="svtog" aria-expanded="false" aria-controls="svfold"><div class="svbar" id="svbar"><span class="sk" style="flex:1;height:22px"></span></div><span class="svmsg" id="svmsg">Checking...</span><svg class="svchev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="fold" id="svfold"><div><div id="svdots"></div><div class="collapse" id="svwrap"><div id="svlist"></div></div><div id="svhint" class="dim small">Hover a dot to peek, click a name to see its items.</div><a href="#" id="hidtog" class="dim small">Show hidden</a></div></div></section>`,
+  nuc: () => `<section class="card"><h2>${I('cpu')}NUC <span id="nucup"></span></h2><div class="stats" id="nuc"><div class="sk" style="height:150px;grid-column:span 2"></div></div><div class="fold" id="nucx"><div><div class="stats" id="nuc2"></div></div></div><div class="morerow"><button type="button" class="morebtn2" id="nucmore" aria-expanded="false">Network speed</button><a class="dim small" href="#monitoring">History and top containers</a></div></section>`,
   drop: () => `<section class="card"><h2>${I('inbox')}Drop <a href="https://drop.lab" target="_blank" rel="noopener">Open</a></h2>
     <form class="dropbox" id="dform"><input id="dtext" placeholder="Send a note or link to all devices" autocomplete="off" maxlength="20000"><button class="pri" aria-label="Send">Send</button></form>
     <div id="dlist"><div class="sk" style="height:48px"></div></div></section>`,
@@ -64,7 +66,7 @@ async function strip() {
     h += pill(u ? 'warn' : 'ok', `<b>${s.containers.running}</b> containers running${u ? ' - ' + u + ' need a look' : ''}`);
   }
   if (s && s.desktop) h += pill(s.desktop.up === true ? 'ok' : s.desktop.up === false ? 'bad' : 'warn', `Desktop <b>${s.desktop.up === true ? 'on' : s.desktop.up === false ? 'off' : '?'}</b>`, '#desktop');
-  if (dropCount != null) h += pill('ok', `<b>${dropCount}</b> in Drop`, 'https://drop.lab');
+  if (dropCount > 0) h += pill('ok', `<b>${dropCount}</b> in Drop`, 'https://drop.lab');
   $('strip').innerHTML = h;
 }
 
@@ -137,6 +139,7 @@ function drawSvc() {
       <div class="dgrid">${g.monitors.map(m => `<button type="button" class="d ${dcls(m)}" data-k="${esc(m.key)}" aria-label="${esc(m.display)}: ${m.status === 1 ? 'up' : m.status === 0 ? 'down' : 'no data'}"></button>`).join('')}</div></div>`;
   }).join('');
   $('svsum').innerHTML = `<span class="${up === all ? 'w' : 'l'}">${up}/${all} up</span>`;
+  svSummary(up, all);
   const g = svc.find(x => x.name === openCat);
   $('svhint').style.display = g ? 'none' : '';
   $('svwrap').classList.toggle('open', !!g);
@@ -170,7 +173,18 @@ function peek(btn) {
   requestAnimationFrame(() => p.classList.add('on'));
 }
 const unpeek = () => { clearTimeout(peekT); const p = $('peek'); if (p) p.classList.remove('on'); };
+/* one calm line: a tick per monitor, and a sentence; the detail stays folded unless something is down */
+let svUser = null;
+function svSummary(up, all) {
+  const mons = svc.flatMap(g => g.monitors), bad = mons.filter(m => m.status === 0), name = m => m.display;
+  const h = mons.map((m, i) => `<i class="${m.status === 1 ? '' : m.status === 0 ? 'bad' : 'warn'}" style="--i:${i}" title="${esc(m.display)}"></i>`).join('');
+  if ($('svbar').dataset.h !== h) { $('svbar').innerHTML = h; $('svbar').dataset.h = h; }
+  $('svmsg').innerHTML = bad.length ? `<b class="l">${bad.length} down</b> - ${esc(bad.slice(0, 2).map(name).join(', '))}${bad.length > 2 ? ' +' + (bad.length - 2) : ''}` : `<b class="w">All ${all} up</b>`;
+  const open = svUser != null ? svUser : bad.length > 0;                       // a problem opens it by itself; your own choice wins after that
+  $('svfold').classList.toggle('open', open); $('svtog').setAttribute('aria-expanded', String(open));
+}
 function servicesInit() {
+  $('svtog').onclick = () => { svUser = !$('svfold').classList.contains('open'); svSummary(...[svc.flatMap(g => g.monitors).filter(m => m.status === 1).length, svc.flatMap(g => g.monitors).length]); };
   $('hidtog').onclick = e => { e.preventDefault(); showHid = !showHid; $('hidtog').textContent = showHid ? 'Hide hidden again' : 'Show hidden'; services(); };
   const dots = $('svdots');
   dots.onclick = e => {
@@ -235,8 +249,8 @@ async function nuc() {
   $('nuc').innerHTML = box('CPU', pct(s.cpu), 'load ' + (s.load != null ? s.load.toFixed(2) : '-'), null, 'cpu') +
     box('Memory', pct(s.mem), s.mem_total ? fmtB(s.mem_used) + ' of ' + fmtB(s.mem_total) : '', null, 'mem') +
     box('Temperature', s.temp != null ? Math.round(s.temp) + ' C' : '-', 'package', null, 'temp') +
-    box('Disk', pct(s.disk), s.disk_total ? fmtB(s.disk_used) + ' of ' + fmtB(s.disk_total) : '', s.disk) +
-    box('Download', rate(s.rx), '', null, 'rx') + box('Upload', rate(s.tx), '', null, 'tx');
+    box('Disk', pct(s.disk), s.disk_total ? fmtB(s.disk_used) + ' of ' + fmtB(s.disk_total) : '', s.disk);
+  $('nuc2').innerHTML = box('Download', rate(s.rx), '', null, 'rx') + box('Upload', rate(s.tx), '', null, 'tx');
   fillLines();
 }
 
@@ -331,16 +345,18 @@ function notesInit() {
 /* ---------- quick actions bar ---------- */
 function qaDraw() {
   const el = $('qa'); if (!el) return;
-  el.innerHTML = `<button type="button" data-a="wake" ${deskUp === true ? 'disabled' : ''}>${I('power')}${deskUp === true ? 'Already on' : 'Wake PC'}</button>
+  const on = deskUp === true;
+  el.innerHTML = `<button type="button" data-a="${on ? 'off' : 'wake'}" class="${on ? 'danger' : ''}">${I('power')}${on ? 'Shut down PC' : 'Wake PC'}</button>
     <button type="button" data-a="paste">${I('inbox')}Paste to Drop</button>
     <button type="button" data-a="note">${I('note')}New note</button>
-    <button type="button" data-a="palette">${I('terminal')}Commands <kbd>Ctrl K</kbd></button>`;
+    <button type="button" data-a="palette">${I('search')}Search <kbd>Ctrl K</kbd></button>`;
 }
 function qaInit() {
   qaDraw();
   $('qa').onclick = async e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
-    if (b.dataset.a === 'wake') { const r = await post('api/desktop/wake', {}).catch(() => ({message: 'failed'})); D.toast(r.message || 'Wake sent'); }
+    if (b.dataset.a === 'off') { if (!(await D.confirm('Shut down the desktop?', 'Shut down'))) return; const r = await post('api/desktop/off', {}).catch(() => ({message: 'failed'})); D.toast(r.message || 'Shutdown requested'); [4000, 15000, 30000].forEach(t => setTimeout(async () => { const d = await get('api/desktop').catch(() => null); if (d) { deskUp = d.up; qaDraw(); } }, t)); }
+    else if (b.dataset.a === 'wake') { const r = await post('api/desktop/wake', {}).catch(() => ({message: 'failed'})); D.toast(r.message || 'Wake sent'); }
     else if (b.dataset.a === 'paste') {
       let t = ''; try { t = (await navigator.clipboard.readText()).trim(); } catch { /* blocked: fall through */ }
       if (!t) { const i = $('dtext'); if (i) { i.scrollIntoView({block: 'center'}); i.focus(); D.toast('Type or paste it here'); } else D.toast('Clipboard is empty or blocked'); return; }
@@ -371,6 +387,7 @@ function layout(order, phone) {
   if (!order.length) $('grid').innerHTML = `<div class="wi">${EMPTY('apps', 'Every widget is switched off.', '<a class="btn" href="settings">Open Settings</a>')}</div>`;
   const has = w => order.includes(w);
   launcher(); qaInit();
+  if (D.iosSafari() && !localStorage.getItem('dash.instx')) { $('install').hidden = false; $('instx').onclick = () => { localStorage.setItem('dash.instx', '1'); $('install').hidden = true; }; }
   $('achips') && ($('achips').onclick = e => { const b = e.target.closest('[data-g]'); if (b) D.scrollTo($(b.dataset.g), {pad: 16}); });
   if (has('apps')) apps();
   if (has('services')) servicesInit();
@@ -380,7 +397,8 @@ function layout(order, phone) {
   D.poll(services, 10000, 'home');                                  // also feeds the launcher, the app-tile dots and the palette, even with the widget hidden
   D.poll(strip, 15000, 'home');
   D.poll(async () => { const d = await get('api/desktop').catch(() => null); if (d) { deskUp = d.up; qaDraw(); } }, 15000, 'home');
-  if (has('nuc')) { D.poll(nuc, 3000, 'home'); D.poll(nuc24, 60000, 'home'); }
+  if (has('nuc')) { $('nucmore').onclick = () => { const o = !$('nucx').classList.contains('open'); $('nucx').classList.toggle('open', o); $('nucmore').setAttribute('aria-expanded', String(o)); $('nucmore').textContent = o ? 'Hide network speed' : 'Network speed'; if (window.FX) FX.tick(); };
+    D.poll(nuc, 3000, 'home'); D.poll(nuc24, 60000, 'home'); }
   if (has('desktop')) D.poll(desktop, 15000, 'home');
   if (has('cs2')) D.poll(cs2, 5000, 'home');
   if (has('backups')) D.poll(backups, 60000, 'home');

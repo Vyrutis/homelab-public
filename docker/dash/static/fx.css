@@ -1,0 +1,91 @@
+/* Motion + polish layer (fx.js). Loaded last, so it can refine shell.css / pages.css. */
+
+/* sweep band that travels with the section swoosh */
+.fxsweep{position:fixed;inset:0;z-index:3;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,transparent 0%,color-mix(in srgb,var(--acc) 14%,transparent) 42%,color-mix(in srgb,var(--acc) 30%,transparent) 50%,color-mix(in srgb,var(--acc) 14%,transparent) 58%,transparent 100%)}
+
+/* tab pill: one element glides to the active tab (replaces the per-tab background) */
+#nav .tabs{position:relative}
+#nav .tabs a,#nav .morebtn{position:relative;z-index:1}
+#nav .tabs a.on{background:transparent;box-shadow:none}
+#fxpill{position:absolute;left:0;top:0;z-index:0;border-radius:14px;background:var(--acc-soft);box-shadow:inset 3px 0 0 var(--acc);pointer-events:none;opacity:0;
+  transition:transform .5s cubic-bezier(.3,1.35,.5,1),width .3s,height .3s,opacity .2s;will-change:transform}
+#nav .tabs a svg{transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+#nav .tabs a.on svg{transform:scale(1.14)}
+#nav .tabs a:active svg{transform:scale(.9)}
+@media(max-width:720px){#fxpill{box-shadow:none;border-radius:16px}}
+
+/* sound button */
+.sndbtn{width:30px;height:30px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,color .15s,transform .15s}
+.sndbtn:hover{background:var(--hov);color:var(--tx)}
+.sndbtn:active{transform:scale(.88)}
+.sndbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sndbtn[aria-pressed=false]{opacity:.7}
+
+/* press feedback everywhere */
+button,.act,.sp,.app,.btn,.dname{-webkit-tap-highlight-color:transparent}
+.act,.sp,.btn,.achips button,.seg button,#qa button{transition:transform .18s cubic-bezier(.3,1.5,.5,1),background .15s,border-color .15s,box-shadow .15s}
+.act:active,.sp:active,.btn:active,.achips button:active,.seg button:active,#qa button:active,.app:active{transform:scale(.95)}
+.app:hover,.app:focus-visible{transform:translateY(-3px) scale(1.02)}
+.app .ic{transition:transform .25s cubic-bezier(.3,1.6,.5,1),background .16s}
+.app:hover .ic{transform:rotate(-4deg) scale(1.08)}
+
+/* the side column follows the scroll while it fits */
+.haside.fx-stick{position:sticky;top:16px}
+
+/* compact empty states (a drop box and a notes box with nothing in them were taking a whole card) */
+.emptyx{flex-direction:row;justify-content:center;text-align:left;padding:10px 6px;gap:12px}
+.emptyx svg.ic{width:22px;height:22px;flex:none}
+
+/* services: one calm line when everything is up; the detail folds out */
+.svhead{display:flex;align-items:center;gap:14px;width:100%;padding:10px 12px;border-radius:16px;text-align:left;background:var(--card2);border:1px solid var(--line);color:var(--tx);cursor:pointer;transition:background .15s,transform .18s cubic-bezier(.3,1.5,.5,1)}
+.svhead:hover{background:var(--hov2)}.svhead:active{transform:scale(.99)}
+.svbar{display:flex;gap:2px;flex:1;min-width:0;height:22px;align-items:stretch}
+.svbar i{flex:1;min-width:2px;border-radius:2px;background:var(--ok);opacity:.85;transform-origin:bottom;animation:fxbar .5s cubic-bezier(.3,1.4,.5,1) backwards;animation-delay:calc(var(--i)*8ms)}
+.svbar i.bad{background:var(--bad);opacity:1}.svbar i.warn{background:var(--warn)}
+@keyframes fxbar{from{transform:scaleY(.15);opacity:0}}
+.svmsg{font-size:13.5px;white-space:nowrap}.svmsg b{font-weight:600}
+.svchev{width:16px;height:16px;flex:none;fill:none;stroke:var(--dim);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.svhead[aria-expanded=true] .svchev{transform:rotate(180deg)}
+.fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s cubic-bezier(.3,.9,.3,1);}
+.fold.open{grid-template-rows:1fr}
+.fold>div{overflow:hidden;min-height:0;opacity:0;transform:translateY(-6px);transition:opacity .3s,transform .4s cubic-bezier(.3,.9,.3,1)}
+.fold.open>div{opacity:1;transform:none;padding-top:12px}
+
+/* NUC: four numbers by default, the rest on "More" */
+.morerow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:12px}
+.morebtn2{padding:6px 14px;font-size:13px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--tx);cursor:pointer}
+.morebtn2:hover{background:var(--hov2)}
+#nucx>div{display:grid;gap:10px}
+
+/* network: three cards of the same height, numbers on top and the small print pinned to the bottom */
+#sec-network .cgrid3 .card{display:flex;flex-direction:column}
+#sec-network .cgrid3 .card>div:last-child{flex:1;display:flex;flex-direction:column}
+#sec-network .cgrid3{align-items:start}
+.spd{display:grid;gap:8px;margin:12px 0 4px}
+.spd>div{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;font-size:13px;color:var(--dim)}
+.spd .bar{height:8px}.spd b{color:var(--tx);font-variant-numeric:tabular-nums}
+.offbtn{margin-top:auto;padding:8px 0 0;background:none;border:0;border-top:1px solid var(--line);text-align:left;color:var(--dim);font-size:13px;cursor:pointer}
+.offbtn:hover{color:var(--tx)}
+
+/* desktop: activity log rows */
+#sec-desktop .dcols{align-items:start}
+#sec-desktop .dact #log{display:flex;flex-direction:column;gap:6px}
+#sec-desktop .dact #log>div{padding:9px 12px;background:var(--card2);border-radius:12px;animation:fxlog .35s cubic-bezier(.3,1.2,.5,1)}
+@keyframes fxlog{from{opacity:0;transform:translateY(-8px)}}
+
+/* storage: a drive that SMART cannot see through USB gets a plain note instead of a void */
+.hint2{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--card2);color:var(--dim);font-size:13px;line-height:1.45}
+.hint2 svg{width:17px;height:17px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hint2.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--tx)}
+
+/* page headings get a short accent underline that draws in */
+.pg .pagehead h1{position:relative;display:inline-block}
+.pg .pagehead h1:after{content:"";position:absolute;left:0;bottom:-6px;height:4px;width:44px;border-radius:2px;background:var(--acc);transform-origin:left;animation:fxul .7s cubic-bezier(.3,1.2,.5,1) .15s backwards}
+@keyframes fxul{from{transform:scaleX(0)}}
+
+/* reduced motion: nothing moves */
+@media(prefers-reduced-motion:reduce){#fxpill{transition:none}.fxsweep{display:none}}
+
+/* phone: no room in the top bar for the speaker */
+@media(max-width:720px){.sndbtn{display:none}}

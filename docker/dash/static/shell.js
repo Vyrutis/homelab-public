@@ -35,8 +35,8 @@
     chart: '<path d="M4 20V4"/><path d="M4 20h16"/><path d="m7.5 15 3.5-4.5 3 3L19 7"/>'
   };
   // Pages. [id, label, href, icon, onPhoneBar]. The phone bar fits four plus "More".
-  const PAGES = [['home', 'Home', 'home', 1], ['monitoring', 'Monitor', 'activity', 1], ['storage', 'Storage', 'disk', 1], ['network', 'Network', 'globe', 1],
-    ['cs2', 'CS2', 'game', 0], ['desktop', 'Desktop', 'monitor', 0]];                      // scroll sections of the one page; Settings is a page of its own
+  const PAGES = [['home', 'Home', 'home', 1], ['monitoring', 'Monitor', 'activity', 1], ['desktop', 'Desktop', 'monitor', 1], ['storage', 'Storage', 'disk', 1],
+    ['network', 'Network', 'globe', 0], ['cs2', 'CS2', 'game', 0]];                      // scroll sections of the one page; Settings is a page of its own
   const isPhone = () => matchMedia('(max-width:720px)').matches;
 
   const cleanProf = (u, base) => {
@@ -237,6 +237,28 @@
     e.preventDefault(); D.go(id);
   });
   window.D = D;
+
+  /* ---- installed-app helpers (iPhone home-screen app has no reload button) ---- */
+  const standalone = () => navigator.standalone === true || matchMedia('(display-mode:standalone)').matches;
+  D.standalone = standalone;
+  D.iosSafari = () => /iPhone|iPad|iPod/.test(navigator.userAgent) && !standalone();
+  D.installSteps = 'Tap the Share button in Safari, choose Add to Home Screen, then Add.';
+  if (standalone()) root.dataset.app = '1';
+  /* pull down from the very top to reload (only in the installed app, where there is no reload button) */
+  const pull = () => {
+    if (!standalone()) return;
+    const bar = document.createElement('div'); bar.className = 'ptr'; bar.innerHTML = '<span></span>'; document.body.append(bar);
+    let y0 = null, d = 0;
+    addEventListener('touchstart', e => { y0 = scrollY <= 0 && e.touches.length === 1 && !e.target.closest('input,textarea,iframe,.drawer,.sheet,.pbox') ? e.touches[0].clientY : null; d = 0; }, {passive: true});
+    addEventListener('touchmove', e => {
+      if (y0 == null) return;
+      d = Math.max(0, e.touches[0].clientY - y0);
+      if (scrollY > 0) { y0 = null; bar.style.setProperty('--p', 0); return; }
+      bar.style.setProperty('--p', Math.min(1, d / 110)); bar.classList.toggle('rdy', d > 110);
+    }, {passive: true});
+    addEventListener('touchend', () => { if (y0 != null && d > 110) { bar.classList.add('spin'); location.reload(); } bar.style.setProperty('--p', 0); bar.classList.remove('rdy'); y0 = null; });
+  };
+  pull();
 
   function nav() {
     const onPage = !!document.querySelector('.pg');

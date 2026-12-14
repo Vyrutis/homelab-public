@@ -136,3 +136,31 @@ main{max-width:none!important;padding:0!important;display:block!important}
 #sec-desktop .termcard[hidden]{display:none}
 #tframe{width:100%;height:min(72vh,820px);border:0;border-radius:12px;background:#000;display:block;margin:6px 0 16px}
 @media(max-width:720px){#tframe{height:60vh}}
+
+/* phone: stock iPhone home-screen look (rounded icon, small label under it, 4 per row) */
+@media(max-width:720px){
+  .agroup .agrid,.agrid{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 4px}
+  .agroup .app,.app{flex-direction:column;justify-content:flex-start;align-items:center;gap:6px;padding:0;min-height:0;border:0;background:transparent;border-radius:0;box-shadow:none}
+  .agroup .app .ic,.app .ic{width:min(62px,100%);aspect-ratio:1;height:auto;border-radius:22.5%;box-shadow:0 1px 2px #0003}
+  .app img{width:62%;height:62%}
+  .agroup .app span,.app span{font-size:11px;color:var(--tx);text-align:center;line-height:1.2;width:100%}
+  .app:hover{transform:none;background:transparent}
+  .app:active .ic{transform:scale(.92);filter:brightness(.9)}
+  .app .ic{transition:transform .12s,filter .12s}
+  .agroup .app.down:after,.app.down:after{top:-3px;right:calc(50% - 35px);width:12px;height:12px}
+  .agroup{gap:10px}.agroup .alabel{margin-left:2px}
+  .dock .app{width:auto}
+}
+@media(max-width:720px){
+  .app .ic{border-width:0;background:var(--card2)}
+  .achips{display:none}
+  .wi-apps.card,.wi-apps>.card{padding-left:16px;padding-right:12px}
+  .agroups{gap:14px}
+}
+/* service history: bars share the row width instead of a fixed 7 px each */
+#hist .beats{min-width:0;gap:1px}#hist .beats i{flex:1 1 0;min-width:0;width:auto}
+@media(max-width:720px){
+  #hist .meterrow{grid-template-columns:minmax(0,1fr) auto!important;row-gap:6px}
+  #hist .meterrow .beats{grid-column:1/-1;grid-row:2}
+  #hist .meterrow .v{min-width:0}
+}

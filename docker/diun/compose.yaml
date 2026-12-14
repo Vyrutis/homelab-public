@@ -12,6 +12,8 @@ services:
       DIUN_PROVIDERS_DOCKER: "true"
       DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "true"
       DIUN_NOTIF_NTFY_ENDPOINT: "http://host.docker.internal:8083"
+      DIUN_NOTIF_NTFY_TEMPLATETITLE: "Update available: {{ .Entry.Image.Path }}"
+      DIUN_NOTIF_NTFY_TEMPLATEBODY: "A new version of {{ .Entry.Image }} is out. It is installed on the next update (lab update)."
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

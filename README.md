@@ -34,7 +34,7 @@ One scrolling page (Home, Monitor, Storage, Network, CS2, Desktop) plus separate
 | Identity | Authentik single sign-on (forward auth in nginx) in front of the admin interfaces |
 | DNS / ad blocking | Pi-hole is the house DNS. Wildcard record `*.lab` points to the server |
 | Observability | Uptime Kuma (about 45 monitors), Prometheus + Grafana, Dozzle, Scrutiny, ntfy push alerts |
-| Backups | Daily restic job on the server, mirrored nightly to a separate disk on the desktop PC; weekly integrity check; restore tested |
+| Backups | Daily restic job on the server, copied to the USB HDD (`/data/backups/restic`) and mirrored nightly to a separate disk on the desktop PC; weekly integrity check; restore tested |
 | Maintenance | Weekly unattended update of low-risk containers with a health check and an ntfy report; Debian unattended-upgrades; failed systemd units notify via ntfy |
 
 ## Services and what they are for
@@ -46,6 +46,8 @@ Each entry says what the service is in plain words, then what it does here.
 - **Seerr**: a "request a movie" page. Someone asks for a title there and it is handed to Sonarr or Radarr, which fetch it automatically.
 - **Sonarr / Radarr**: robots that look after a TV-show library (Sonarr) and a movie library (Radarr). They watch for new episodes and releases, then rename and file them neatly.
 - **Prowlarr**: one place that manages the list of sources Sonarr and Radarr search. Configure a source once and both apps use it (none are configured in this example).
+- **Bazarr** (`subs.lab`): finds subtitles (English and Lithuanian) for everything Sonarr and Radarr bring in, and keeps them in sync with the files.
+- **Cleanuparr**: tidies the download queue. It removes downloads that are stuck or contain malware-like files and asks Sonarr/Radarr to search again.
 - **qBittorrent**: the download program that Sonarr and Radarr hand their jobs to. Finished files land on the media disk where Jellyfin can see them.
 - **Immich**: a private replacement for Google Photos. Phones back up pictures and videos to the NUC, and you can search them by face, place or what is in the photo.
 - **Audiobookshelf** (`knygynas.lab`): a server for audiobooks and podcasts. It remembers where you stopped, so the phone app resumes at the same spot.
@@ -64,18 +66,17 @@ Each entry says what the service is in plain words, then what it does here.
 - **Tailscale**: a private network between your own devices over the internet. It is how phones and laptops reach the server from outside without opening any router ports.
 
 **Monitoring and operations**
-- **Homepage**: the older start page, a grid of links with small live status tiles. It is being replaced by the custom dashboard above.
 - **Uptime Kuma**: checks every few seconds that each service answers, and shows the result on a status page. When something stops responding it sends a phone alert.
 - **Prometheus + Grafana (with node_exporter, cAdvisor, Glances)**: Prometheus records numbers over time (CPU, memory, temperature, traffic) and Grafana draws graphs from them. The small helper programs collect the numbers, and alerts fire on things like low memory or a restart loop.
 - **Dozzle**: a live view of container log output in the browser. It saves logging into the server to find out why something misbehaves.
 - **Scrutiny**: reads the health data built into hard drives and SSDs. It warns before a disk fails.
 - **Speedtest Tracker**: runs an internet speed test on a schedule and keeps the history. It shows whether the connection is slower than what the provider promises.
 - **ntfy**: a self-hosted push-notification service. Servers send it short messages, which pop up on the phone or the desktop.
+- **changedetection.io** (`stebeti.lab`, "Price watch" on the dashboard): watches web pages for a price drop, a product coming back in stock, or any text change, and sends a phone notification.
 - **Diun**: watches for new versions of the container images in use. It sends a notice instead of upgrading anything by itself.
-- **Portainer**: a point-and-click view of all containers. You can start, stop and inspect them without typing commands.
 
 **Desktop integration** (the CachyOS/Hyprland PC)
-- **`desktop.lab`**: a small page with a power button for the main PC. It can switch the computer on over the network (wake-on-LAN) and shut it down remotely.
+- **`desktop.lab`**: a small page with a power button for the main PC. It can switch the computer on over the network (wake-on-LAN) and shut it down remotely. `desktop.lab/summary` gives a short read-only status (desktop on/off, download queue, free disk) for Siri Shortcuts.
 - **`term.lab`**: a terminal for the desktop in the browser (ttyd over Tailscale SSH, persistent tmux session). It lets you work on the PC from a phone or another computer, including tools such as Claude Code.
 - **`notes.lab`** (container `notes-sync`): keeps one notepad identical on every computer. Each computer syncs at login, after each edit and every 5 minutes, and offline edits are merged instead of overwritten (append-only SQLite operation log behind a token API). A sticky-note page for the phone (`notes-web`) sits behind Authentik.
 - **`drop.lab`** (`docker/drop`, docs in `docs/drop.md`): a shared inbox. Send a file, text or link from the iPhone share sheet, and pick it up on the desktop, Windows PC or laptop; it is stored on the NUC.
@@ -89,7 +90,6 @@ Each entry says what the service is in plain words, then what it does here.
 - `docker/<service>/compose.yaml`: Docker Compose stacks
 - `docker/nginx/conf.d/<name>.conf`: one reverse-proxy config per `*.lab` name
 - `docker/authentik/blueprints/`: SSO applications as code
-- `homepage/`: Homepage dashboard config; values come from `{{HOMEPAGE_VAR_*}}` set in `.env`
 - `host/nuc`: system-level files outside Docker (Samba, Avahi, backups, alerting, auto-update, CA scripts, desktop-control, systemd units). `host/desktop`: scripts that live on the PC. Index and live paths in `host/README.md`
 - `docs/homenuc.md`: full setup notes and change history
 - `docs/NOTES.md`: handover notes; start here from a new machine

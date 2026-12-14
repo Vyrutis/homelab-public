@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tiny wake/shutdown panel for the desktop (desktop). Bound to 127.0.0.1, fronted by nginx basic auth."""
-import json, socket, subprocess
+import json, re, shutil, socket, subprocess, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 MAC = "00:00:00:00:00:00"
@@ -62,13 +62,36 @@ def off():
     out = (r.stdout + r.stderr).strip()
     return out or f"ssh exit {r.returncode}"
 
+def _arr_queue(port, name):
+    try:
+        k = re.search(r"<ApiKey>(\w+)</ApiKey>", open(f"/srv/arr/{name}/config.xml").read()).group(1)
+        r = urllib.request.Request(f"http://127.0.0.1:{port}/api/v3/queue/status", headers={"X-Api-Key": k})
+        return json.load(urllib.request.urlopen(r, timeout=4)).get("totalCount", 0)
+    except Exception:
+        return None
+
+def summary():
+    """Read-only status for Siri Shortcuts: one short sentence per line."""
+    q = [_arr_queue(8989, "sonarr"), _arr_queue(7878, "radarr")]
+    dl = "unknown" if None in q else str(sum(q))
+    def free(path):
+        u = shutil.disk_usage(path)
+        return f"{u.free / 1e12:.1f} TB" if u.free >= 1e12 else f"{u.free / 1e9:.0f} GB"
+    return "\n".join([
+        "Desktop is " + ("on" if up() else "off") + ".",
+        f"Downloads in queue: {dl}.",
+        f"Media disk free: {free('/data')}. System disk free: {free('/')}.",
+    ])
+
 class H(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype="application/json"):
         b = body.encode()
         self.send_response(code); self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
-        if self.path.endswith("/status"):
+        if self.path.rstrip("/").endswith("/summary"):
+            self._send(200, summary(), "text/plain; charset=utf-8")
+        elif self.path.endswith("/status"):
             self._send(200, json.dumps({"up": up()}))
         else:
             self._send(200, PAGE, "text/html")

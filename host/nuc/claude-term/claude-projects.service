@@ -1,0 +1,14 @@
+[Unit]
+Description=claude.lab helper: project list, agent state, send-task (127.0.0.1:8199)
+After=network-online.target
+
+[Service]
+User=user
+Environment=HOME=/home/user
+ExecStart=/usr/bin/python3 -I /home/user/.local/share/claude-projects/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

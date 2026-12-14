@@ -136,6 +136,28 @@ entries:
     attrs:
       order: 0
   - model: authentik_providers_proxy.proxyprovider
+    id: claude-provider
+    identifiers:
+      name: claude-provider
+    attrs:
+      mode: forward_single
+      external_host: https://claude.lab
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+  - model: authentik_core.application
+    id: claude-app
+    identifiers:
+      slug: claude
+    attrs:
+      name: Claude (NUC)
+      provider: !KeyOf claude-provider
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf claude-app
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+    attrs:
+      order: 0
+  - model: authentik_providers_proxy.proxyprovider
     id: notes-provider
     identifiers:
       name: notes-provider
@@ -359,6 +381,74 @@ entries:
       order: 0
 
   # Attach the two proxy providers to the embedded outpost, or /outpost.goauthentik.io/auth/nginx 404s.
+  # --- 2026-12-14 picks: Bazarr, Cleanuparr, changedetection (forward auth) ---
+  - model: authentik_providers_proxy.proxyprovider
+    id: bazarr-provider
+    identifiers:
+      name: bazarr-provider
+    attrs:
+      mode: forward_single
+      external_host: https://subs.lab
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+  - model: authentik_core.application
+    id: bazarr-app
+    identifiers:
+      slug: bazarr
+    attrs:
+      name: Bazarr
+      provider: !KeyOf bazarr-provider
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf bazarr-app
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+    attrs:
+      order: 0
+  - model: authentik_providers_proxy.proxyprovider
+    id: cleanuparr-provider
+    identifiers:
+      name: cleanuparr-provider
+    attrs:
+      mode: forward_single
+      external_host: https://cleanuparr.lab
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+  - model: authentik_core.application
+    id: cleanuparr-app
+    identifiers:
+      slug: cleanuparr
+    attrs:
+      name: Cleanuparr
+      provider: !KeyOf cleanuparr-provider
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf cleanuparr-app
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+    attrs:
+      order: 0
+  - model: authentik_providers_proxy.proxyprovider
+    id: stebeti-provider
+    identifiers:
+      name: stebeti-provider
+    attrs:
+      mode: forward_single
+      external_host: https://stebeti.lab
+      authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+      invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+  - model: authentik_core.application
+    id: stebeti-app
+    identifiers:
+      slug: stebeti
+    attrs:
+      name: changedetection
+      provider: !KeyOf stebeti-provider
+  - model: authentik_policies.policybinding
+    identifiers:
+      target: !KeyOf stebeti-app
+      group: !Find [authentik_core.group, [name, "authentik Admins"]]
+    attrs:
+      order: 0
+
   # Also set this outpost's "authentik_host" to https://auth.lab by hand in Admin -> Outposts
   # (setting `config:` here from a blueprint would replace the whole config dict).
   - model: authentik_outposts.outpost
@@ -375,8 +465,12 @@ entries:
         - !KeyOf failai-provider
         - !KeyOf backups-provider
         - !KeyOf term-provider
+        - !KeyOf claude-provider
         - !KeyOf notes-provider
         - !KeyOf drop-provider
         - !KeyOf home-provider
         - !KeyOf kuma-provider
         - !KeyOf pihole-provider
+        - !KeyOf bazarr-provider
+        - !KeyOf cleanuparr-provider
+        - !KeyOf stebeti-provider

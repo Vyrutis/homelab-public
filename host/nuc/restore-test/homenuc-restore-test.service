@@ -1,0 +1,9 @@
+[Unit]
+Description=homenuc monthly restore test
+OnFailure=notify-failure@%n.service
+[Service]
+Type=oneshot
+Environment=HOME=/root
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/homenuc-restore-test
