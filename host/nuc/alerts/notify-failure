@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Usage: notify-failure <unit>. Posts a high-priority ntfy message (topic read from file, never printed).
+unit="${1:-unknown}"
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+tail=$(journalctl -u "$unit" -n 8 --no-pager -o cat 2>/dev/null | tail -c 600)
+curl -fsS -m 15 -H "Title: homelab: $unit failed" -H "Priority: high" -H "Tags: warning" \
+  -d "$tail" "http://127.0.0.1:8083/$topic" >/dev/null

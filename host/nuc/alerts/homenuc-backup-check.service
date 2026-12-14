@@ -1,0 +1,9 @@
+[Unit]
+Description=homenuc restic repo check (5% data read)
+OnFailure=notify-failure@%n.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/homenuc-backup.env
+Environment=RESTIC_PASSWORD_FILE=/etc/restic-password
+ExecStart=/usr/bin/restic check --read-data-subset=5%%
+Nice=10

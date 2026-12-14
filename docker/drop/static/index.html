@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1e25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Drop">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<title>Drop</title>
+<style>
+:root{--bg:#1b1e25;--card:#262a33;--line:#343947;--tx:#e6e9f0;--dim:#8d94a6;--acc:#9db8f5;--ok:#7bd3a0;--bad:#f08a8a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 40px env(safe-area-inset-left)}
+main{max-width:760px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:6px 0 14px;display:flex;align-items:center;gap:10px}
+h1 small{font-weight:400;color:var(--dim);font-size:13px;margin-left:auto}
+.send{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px}
+.send.over{border-color:var(--acc);background:#2b3040}
+textarea{width:100%;min-height:54px;max-height:200px;resize:vertical;background:var(--bg);color:var(--tx);
+  border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+button,.btn{background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 14px;
+  font:inherit;cursor:pointer;min-height:40px}
+button.pri{background:var(--acc);color:#12161f;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.5}
+.hint{color:var(--dim);font-size:13px;margin-top:8px}
+#prog{display:grid;gap:6px;margin-bottom:12px}
+.up{background:var(--card);border-radius:10px;padding:8px 12px;font-size:14px}
+.up i{display:block;height:4px;background:var(--acc);border-radius:2px;margin-top:6px;width:0}
+.up.err i{background:var(--bad)}
+.item{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:8px;align-items:flex-start}
+.ico{flex:none;width:52px;height:52px;border-radius:10px;background:var(--bg);display:grid;place-items:center;font-size:24px;overflow:hidden}
+.ico img{width:100%;height:100%;object-fit:cover}
+.body{min-width:0;flex:1}
+.name{word-break:break-word;font-weight:600}
+.txt{white-space:pre-wrap;word-break:break-word;color:var(--tx);margin-top:2px;max-height:7.5em;overflow:hidden}
+.meta{color:var(--dim);font-size:13px;margin-top:2px}
+.acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.acts button,.acts a{padding:6px 12px;min-height:34px;font-size:14px;text-decoration:none;color:var(--tx);
+  background:var(--bg);border:1px solid var(--line);border-radius:10px;display:inline-flex;align-items:center}
+.acts .del{color:var(--bad)}
+.pin{color:var(--acc)}
+.empty{color:var(--dim);text-align:center;padding:30px 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--acc);color:#12161f;padding:8px 16px;
+  border-radius:20px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+.dlg-scrim{position:fixed;inset:0;background:#0a0b0fcc;display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+.dlg{max-width:380px;width:100%;background:#262a33;border:1px solid #343947;border-radius:20px;padding:22px 22px 18px;box-shadow:0 14px 40px #0008;text-align:left}
+.dlg p{margin:0 0 18px;font-size:16px;font-weight:600;line-height:1.35;color:#e6e9f0}
+.dlg-b{display:flex;gap:10px;justify-content:flex-end}
+.dlg-b button{display:inline-block;width:auto;margin:0;border-radius:999px;padding:9px 20px;font-size:15px;font-weight:600;border:1px solid #343947;background:#262a33;color:#e6e9f0;font-family:inherit}
+.dlg-b .dlg-ok{background:#9db8f5;color:#12161f;border-color:transparent}
+.off{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Drop <small id="status"></small></h1>
+  <div class="send" id="zone">
+    <textarea id="txt" placeholder="Type or paste text or a link..." rows="2"></textarea>
+    <div class="row">
+      <button class="pri" id="sendTxt">Send text</button>
+      <button id="pick">Add files</button>
+      <input type="file" id="file" multiple hidden>
+    </div>
+    <div class="hint" id="hint">Drop files anywhere here, or paste. Visible on every device.</div>
+  </div>
+  <div id="prog"></div>
+  <div id="list"></div>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const H = {"X-Drop": "1"};
+let seq = -1, items = [], limits = {keep_days: 0, max_bytes: 0}, polling = false;
+
+function device() {
+  let d = localStorage.getItem("device");
+  if (!d) {
+    const u = navigator.userAgent;
+    d = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android" :
+        /Windows/.test(u) ? "Windows" : /Mac/.test(u) ? "Mac" : /Linux/.test(u) ? "Linux" : "web";
+    localStorage.setItem("device", d);
+  }
+  return d;
+}
+function dlg(msg, ok) {
+  return new Promise(res => {
+    const o = document.createElement("div"); o.className = "dlg-scrim";
+    o.innerHTML = '<div class="dlg" role="alertdialog" aria-modal="true"><p></p><div class="dlg-b"><button type="button" class="dlg-no">Cancel</button><button type="button" class="dlg-ok"></button></div></div>';
+    o.querySelector("p").textContent = msg; o.querySelector(".dlg-ok").textContent = ok || "Confirm";
+    const done = v => { document.removeEventListener("keydown", key, true); o.remove(); res(v); };
+    const key = e => { if (e.key === "Escape") { e.preventDefault(); done(false); } };
+    o.onclick = e => { if (e.target === o || e.target.closest(".dlg-no")) done(false); else if (e.target.closest(".dlg-ok")) done(true); };
+    document.addEventListener("keydown", key, true); document.body.append(o); o.querySelector(".dlg-no").focus();
+  });
+}
+function toast(m) { const t = $("toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
+function size(n) { const u = ["B","KB","MB","GB"]; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + " " + u[i]; }
+function ago(t) {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return "now"; if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago"; return Math.floor(s / 86400) + " d ago";
+}
+async function api(path, opt = {}) {
+  const r = await fetch(path, {...opt, headers: {...H, ...(opt.headers || {})}, credentials: "same-origin"});
+  if (r.status === 401 || r.redirected) throw new Error("signed out, reload the page");
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function render() {
+  const list = $("list");
+  list.replaceChildren();
+  if (!items.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Nothing here yet."; list.append(e); return; }
+  for (const it of items) {
+    const row = document.createElement("div"); row.className = "item";
+    const ico = document.createElement("div"); ico.className = "ico";
+    if (it.kind === "file" && it.mime.startsWith("image/") && !/heic|avif/.test(it.mime)) {
+      const im = document.createElement("img"); im.loading = "lazy"; im.src = "api/file/" + it.id + "?inline=1"; ico.append(im);
+    } else ico.textContent = it.kind === "link" ? "🔗" : it.kind === "text" ? "📝" : it.mime.startsWith("video/") ? "🎬" :
+      it.mime.startsWith("audio/") ? "🎵" : it.mime === "application/pdf" ? "📕" : "📄";
+    const b = document.createElement("div"); b.className = "body";
+    const nm = document.createElement("div"); nm.className = "name";
+    nm.textContent = (it.pinned ? "📌 " : "") + (it.kind === "file" ? it.name : it.kind === "link" ? it.text : "Text");
+    b.append(nm);
+    if (it.kind === "text") { const t = document.createElement("div"); t.className = "txt"; t.textContent = it.text; b.append(t); }
+    const m = document.createElement("div"); m.className = "meta";
+    m.textContent = [it.device, ago(it.created), it.kind === "file" ? size(it.size) : ""].filter(Boolean).join(" · ");
+    b.append(m);
+    const a = document.createElement("div"); a.className = "acts";
+    if (it.kind === "file") {
+      const dl = document.createElement("a"); dl.textContent = "Download"; dl.href = "api/file/" + it.id; dl.download = it.name; a.append(dl);
+      if (/^(image|video|audio)\//.test(it.mime) || it.mime === "application/pdf" || it.mime === "text/plain") {
+        const op = document.createElement("a"); op.textContent = "Open"; op.href = "api/file/" + it.id + "?inline=1"; op.target = "_blank"; op.rel = "noopener"; a.append(op);
+      }
+    } else {
+      const cp = document.createElement("button"); cp.textContent = "Copy"; cp.onclick = () => copy(it.text); a.append(cp);
+      if (it.kind === "link") { const op = document.createElement("a"); op.textContent = "Open"; op.href = it.text; op.target = "_blank"; op.rel = "noopener noreferrer"; a.append(op); }
+    }
+    const pn = document.createElement("button"); pn.textContent = it.pinned ? "Unpin" : "Pin"; pn.className = "pin";
+    pn.onclick = () => act(() => api("api/items/" + it.id + "/pin", {method: "POST", body: JSON.stringify({pinned: !it.pinned}), headers: {"Content-Type": "application/json"}})); a.append(pn);
+    const dx = document.createElement("button"); dx.textContent = "Delete"; dx.className = "del";
+    dx.onclick = async () => { if (await dlg("Delete " + (it.kind === "file" ? it.name : "this item") + "?", "Delete")) act(() => api("api/items/" + it.id, {method: "DELETE"})); }; a.append(dx);
+    b.append(a);
+    row.append(ico, b); list.append(row);
+  }
+}
+async function act(fn) { try { await fn(); await refresh(0); } catch (e) { toast(e.message); } }
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); toast("Copied"); }
+  catch { const x = document.createElement("textarea"); x.value = t; document.body.append(x); x.select(); document.execCommand("copy"); x.remove(); toast("Copied"); }
+}
+
+async function refresh(wait) {
+  const r = await api(`api/items?since=${seq}&wait=${wait}`);
+  $("status").textContent = ""; $("status").classList.remove("off");
+  if (r.same) return;
+  seq = r.seq; items = r.items; limits = r;
+  if (r.keep_days) $("hint").textContent = `Drop files anywhere here, or paste. Visible on every device. Unpinned items are removed after ${r.keep_days} days.`;
+  render();
+}
+async function loop() {
+  if (polling) return; polling = true;
+  while (!document.hidden) {
+    try { await refresh(20); }
+    catch (e) { $("status").textContent = "offline"; $("status").classList.add("off"); await new Promise(r => setTimeout(r, 4000)); }
+  }
+  polling = false;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { seq = -1; loop(); } });
+setInterval(() => { if (!document.hidden) render(); }, 60000);   // keeps "x min ago" fresh
+
+function upload(file) {
+  const box = document.createElement("div"); box.className = "up";
+  const label = document.createElement("div"); label.textContent = file.name + " (" + size(file.size) + ")";
+  const bar = document.createElement("i"); box.append(label, bar); $("prog").append(box);
+  return new Promise(res => {
+    if (limits.max_bytes && file.size > limits.max_bytes) { box.classList.add("err"); label.textContent += " - too big"; return res(); }
+    const x = new XMLHttpRequest();
+    x.open("POST", "api/file");
+    x.setRequestHeader("X-Drop", "1"); x.setRequestHeader("X-Device", encodeURIComponent(device()));
+    x.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+    x.upload.onprogress = e => { if (e.lengthComputable) bar.style.width = (100 * e.loaded / e.total) + "%"; };
+    x.onload = () => {
+      if (x.status === 201) { box.remove(); }
+      else { let m = x.statusText; try { m = JSON.parse(x.responseText).error; } catch {} box.classList.add("err"); label.textContent += " - " + m; setTimeout(() => box.remove(), 6000); }
+      res();
+    };
+    x.onerror = () => { box.classList.add("err"); label.textContent += " - failed"; setTimeout(() => box.remove(), 6000); res(); };
+    x.send(file);
+  });
+}
+async function uploadAll(files) {
+  for (const f of files) await upload(f);
+  await refresh(0).catch(() => {});
+}
+async function sendText(t) {
+  t = (t || "").trim(); if (!t) return;
+  try {
+    await api("api/text", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: t, device: device()})});
+    $("txt").value = ""; await refresh(0);
+  } catch (e) { toast(e.message); }
+}
+
+$("sendTxt").onclick = () => sendText($("txt").value);
+$("txt").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) sendText($("txt").value); });
+$("pick").onclick = () => $("file").click();
+$("file").onchange = e => { uploadAll([...e.target.files]); e.target.value = ""; };
+const zone = $("zone");
+for (const ev of ["dragenter", "dragover"]) document.addEventListener(ev, e => { e.preventDefault(); zone.classList.add("over"); });
+for (const ev of ["dragleave", "drop"]) document.addEventListener(ev, e => { e.preventDefault(); if (ev === "drop" || !e.relatedTarget) zone.classList.remove("over"); });
+document.addEventListener("drop", e => { if (e.dataTransfer && e.dataTransfer.files.length) uploadAll([...e.dataTransfer.files]); });
+document.addEventListener("paste", e => {
+  const fs = [...(e.clipboardData ? e.clipboardData.files : [])];
+  if (fs.length) { e.preventDefault(); uploadAll(fs); }
+});
+loop();
+</script>
+</body>
+</html>

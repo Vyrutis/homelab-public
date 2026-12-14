@@ -1,0 +1,13 @@
+services:
+  glances:
+    image: nicolargo/glances:4.3.3-full
+    container_name: glances
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    environment:
+      TZ: Etc/UTC
+      GLANCES_OPT: "-w --disable-webui --disable-plugin processlist,ports,cloud,containers"
+    volumes:
+      - /etc/os-release:/etc/os-release:ro
+      - /:/rootfs:ro

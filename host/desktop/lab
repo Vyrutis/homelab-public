@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# lab - control the homelab NUC (homelab) from the desktop.
+# Usage: lab [status|ps|logs|restart|update|open|ssh|backup|alerts|help] ...
+set -euo pipefail
+HOST="${LAB_HOST:-user@192.168.1.10}"
+TS_HOST="user@100.64.0.1"
+
+r() {  # run on the NUC; fall back to the Tailscale address when away from home
+  ssh -o BatchMode=yes -o ConnectTimeout=4 "$HOST" "$@" 2>/dev/null && return
+  local rc=$?
+  [[ $rc -eq 255 && "$HOST" != "$TS_HOST" ]] && { HOST="$TS_HOST"; ssh -o BatchMode=yes -o ConnectTimeout=6 "$HOST" "$@"; return; }
+  return $rc
+}
+
+need() { [[ -n "${1:-}" ]] || { echo "lab: missing $2" >&2; exit 2; }; }
+
+case "${1:-status}" in
+status|st)
+  r 'echo "== $(hostname)  up $(uptime -p | sed "s/up //")  load $(cut -d" " -f1-3 /proc/loadavg)"
+     t=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1); echo "cpu temp $((t/1000))C  root disk $(df -h --output=pcent / | tail -1 | tr -d " ") used  mem $(free -h | awk "/Mem/{print \$3\"/\"\$2}")"
+     total=$(docker ps -q | wc -l); bad=$(docker ps -a --format "{{.Names}} {{.Status}}" | grep -vE " Up " ; docker ps --format "{{.Names}} {{.Status}}" | grep -E "unhealthy|Restarting" || true)
+     echo "containers running: $total"; [ -n "$bad" ] && { echo "PROBLEMS:"; echo "$bad" | sed "s/^/  /"; } || echo "all containers ok"
+     echo "last backup: $(systemctl show homenuc-backup -p ExecMainExitTimestamp --value)  result: $(systemctl show homenuc-backup -p Result --value)"
+     echo "next backup: $(systemctl list-timers homenuc-backup.timer --no-legend | awk "{print \$1,\$2,\$3}")"'
+  ;;
+ps)  r 'docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"' ;;
+logs|log)
+  need "${2:-}" "container name"
+  r "docker logs --tail ${3:-80} '$2' 2>&1" ;;
+follow|f)
+  need "${2:-}" "container name"
+  ssh -t "$HOST" "docker logs --tail 40 -f '$2'" ;;
+restart)
+  need "${2:-}" "container name"
+  [[ "$2" == pihole ]] && echo "note: Pi-hole is the house DNS; lookups pause for a few seconds."
+  r "docker restart '$2' >/dev/null && docker ps --filter name='^$2\$' --format '{{.Names}} {{.Status}}'" ;;
+update|up)
+  need "${2:-}" "container name (or a compose folder name under ~/docker)"
+  if [[ "$2" == pihole* && "${3:-}" != "--force" ]]; then
+    echo "lab: Pi-hole is the only DNS for the house; run 'lab update pihole --force' when a short outage is fine." >&2; exit 1
+  fi
+  r "set -e
+     dir=\$(docker inspect -f '{{index .Config.Labels \"com.docker.compose.project.working_dir\"}}' '$2' 2>/dev/null || true)
+     [ -z \"\$dir\" ] && [ -d ~/docker/'$2' ] && dir=~/docker/'$2'
+     [ -n \"\$dir\" ] || { echo 'no compose folder for $2'; exit 1; }
+     cd \"\$dir\"; echo \"== \$dir\"
+     sudo docker compose pull -q && sudo docker compose up -d --remove-orphans 2>&1 | grep -v 'Running' || true
+     sudo docker image prune -f >/dev/null" ;;
+open|o)
+  name="${2:-home}"
+  url="https://$name.lab"; [[ "$name" == vault* ]] && url="https://homenuc.example.ts.net:8443"
+  xdg-open "$url" >/dev/null 2>&1 & disown ;;
+ssh) exec ssh "$HOST" ;;
+backup)
+  echo "running restic backup now..."
+  r 'sudo systemctl start homenuc-backup && sudo journalctl -u homenuc-backup -n 3 --no-pager -o cat' ;;
+alerts)  # last day of ntfy messages
+  r 'curl -s -m5 "http://127.0.0.1:8083/$(cat ~/docker/ntfy/topic.txt)/json?poll=1&since=24h" |
+     python3 -c "import sys,json,datetime
+for l in sys.stdin:
+  m=json.loads(l); print(datetime.datetime.fromtimestamp(m[\"time\"]).strftime(\"%a %H:%M\"), \"|\", m.get(\"title\",\"\"), \"|\", m.get(\"message\",\"\")[:120].replace(\"\n\",\" \"))"' ;;
+help|-h|--help|*)
+  cat <<EOF
+lab                     health summary (temp, disk, broken containers, last backup)
+lab ps                  all containers
+lab logs <c> [n]        last n log lines (default 80);  lab follow <c>  live logs
+lab restart <c>         restart a container
+lab update <c|folder>   pull new image + recreate its compose stack (pihole needs --force)
+lab open [name]         open https://<name>.lab (default: home; vault = Vaultwarden)
+lab backup              run the restic backup now
+lab alerts              ntfy alerts from the last 24 h
+lab ssh                 shell on the NUC
+EOF
+  ;;
+esac

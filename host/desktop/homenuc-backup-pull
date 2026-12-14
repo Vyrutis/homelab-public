@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Mirror the NUC's restic repo onto /mnt/backup (off-NUC copy). Pull model: the NUC needs no access to this PC.
+set -euo pipefail
+mountpoint -q /mnt/backup || { echo "/mnt/backup not mounted" >&2; exit 1; }
+rsync -a --delete -e "ssh -o BatchMode=yes -o ConnectTimeout=10" user@192.168.1.10:/srv/backups/restic/ /mnt/backup/config-bak/homenuc-restic/
+rsync -a -e "ssh -o BatchMode=yes" user@192.168.1.10:/srv/backups/dumps/ /mnt/backup/config-bak/homenuc-restic-dumps/ 2>/dev/null || true
+date +%F\ %T > /mnt/backup/config-bak/homenuc-restic/.last-mirror

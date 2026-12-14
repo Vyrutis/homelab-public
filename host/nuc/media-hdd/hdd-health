@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Daily check of the media drive. Exits non-zero (-> OnFailure -> ntfy) on any sign of trouble.
+set -u
+DEV=/dev/disk/by-id/ata-ST2000DM008-2UB102_<SERIAL>
+[ -e "$DEV" ] || { echo "media drive not present"; exit 2; }
+out=$(smartctl -a -d sat "$DEV") || true
+bad=0
+echo "$out" | grep -q "SMART overall-health self-assessment test result: PASSED" || { echo "SMART overall health not PASSED"; bad=1; }
+for id in 5 187 197 198; do
+  v=$(echo "$out" | awk -v id=$id "\$1==id && \$3 ~ /^0x/ {print \$NF}")
+  [ -n "$v" ] && [ "$v" != 0 ] && { echo "attribute $id = $v (should be 0)"; bad=1; }
+done
+mountpoint -q /data || { echo "/data is not mounted"; bad=1; }
+use=$(df --output=pcent /data | tail -1 | tr -dc 0-9); [ "${use:-0}" -ge 90 ] && { echo "/data ${use}% full"; bad=1; }
+exit $bad

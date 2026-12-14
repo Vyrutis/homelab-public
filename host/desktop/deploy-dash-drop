@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Deploy the Drop app + the new dash panel to the NUC. Run from anywhere inside the repo on the desktop:
+#   bash host/desktop/deploy-dash-drop
+#   NUC=user@100.x.y.z bash host/desktop/deploy-dash-drop      # other address
+# Asks before each stage. Safe to re-run: backups are dated, existing .env files and tokens are kept,
+# nothing is deleted. Tokens are generated ON the NUC and never leave it. See docs/deploy-dash-drop.md.
+set -euo pipefail
+NUC="${NUC:-user@192.168.1.10}"
+D="$(date +%F)"
+cd "$(dirname "$0")/../.."
+[ -f docker/drop/server.py ] && [ -f docker/dash/server.py ] || { echo "run this from inside the homelab repo"; exit 1; }
+python3 -m py_compile docker/drop/server.py docker/dash/server.py && echo "python syntax ok"
+find docker -name __pycache__ -type d -prune -exec rm -rf {} +
+ask() { read -r -p "$1 [y/N] " a; [ "$a" = y ] || { echo "stopped"; exit 1; }; }
+
+echo; echo "== 1. back up on the NUC (dated copies, nothing overwritten) =="
+ask "Back up dash, nginx drop.conf, the authentik blueprint and homenuc-backup on $NUC?"
+ssh "$NUC" "set -e
+  [ -d ~/docker/dash ] && cp -a ~/docker/dash ~/docker/dash.bak-$D || echo 'no dash dir yet'
+  [ -f ~/docker/nginx/conf.d/drop.conf ] && cp -a ~/docker/nginx/conf.d/drop.conf ~/docker/nginx/conf.d/drop.conf.bak-$D || true
+  cp -a ~/docker/authentik/blueprints/lab.yaml ~/docker/authentik/blueprints/lab.yaml.bak-$D
+  sudo cp -a /usr/local/bin/homenuc-backup /usr/local/bin/homenuc-backup.bak-$D"
+
+echo; echo "== 2. what the NUC's dash has that the repo does not (the notes say v3 was uncommitted there) =="
+tmp="$(mktemp -d)"
+ssh "$NUC" "cd ~/docker/dash && tar cf - --exclude=.env --exclude=data --exclude=__pycache__ ." | tar xf - -C "$tmp"
+diff -rq "$tmp" docker/dash || true
+echo "Full diff: diff -ru $tmp docker/dash   ('Only in $tmp' = exists only on the NUC)"
+ask "Overwrite the NUC's dash files with the repo versions?"
+
+echo; echo "== 3. copy files =="
+tar cf - -C docker --exclude=__pycache__ --exclude=.env drop dash | ssh "$NUC" "mkdir -p ~/docker && tar xf - -C ~/docker"
+tar cf - -C docker/nginx/conf.d drop.conf | ssh "$NUC" "tar xf - -C ~/docker/nginx/conf.d"
+tar cf - -C docker/authentik/blueprints lab.yaml | ssh "$NUC" "tar xf - -C ~/docker/authentik/blueprints"
+scp -q host/nuc/backup/homenuc-backup "$NUC":/tmp/homenuc-backup.new
+ssh "$NUC" "sudo install -m 755 /tmp/homenuc-backup.new /usr/local/bin/homenuc-backup && rm /tmp/homenuc-backup.new"
+
+echo; echo "== 4. start Drop, give dash its token, certificate, nginx =="
+ask "Create /srv/drop, tokens, start containers, reissue the cert (adds 'drop'), reload nginx?"
+ssh "$NUC" bash -s <<'EOF'
+set -euo pipefail
+sudo install -d -o 1000 -g 1000 /srv/drop
+cd ~/docker/drop
+if [ ! -f .env ]; then
+  printf 'DROP_TOKENS="iphone:%s,desktop:%s,windows:%s,laptop:%s,dash:%s"\n' $(for i in 1 2 3 4 5; do openssl rand -hex 16; done) > .env
+  chmod 600 .env; echo "drop/.env created (tokens generated on the NUC)"
+else echo "drop/.env kept"; fi
+grep -q 'dash:[0-9a-f]\{16,\}' .env || { echo "drop/.env has no dash token: add ,dash:<32 hex> to DROP_TOKENS"; exit 1; }
+sudo docker compose up -d
+cd ~/docker/dash
+tok="$(grep -o 'dash:[0-9a-f]*' ../drop/.env | cut -d: -f2)"
+touch .env; chmod 600 .env
+if grep -q '^DROP_TOKEN=' .env; then sed -i "s/^DROP_TOKEN=.*/DROP_TOKEN=$tok/" .env; else echo "DROP_TOKEN=$tok" >> .env; fi
+grep -qx drop ~/ca/names.txt || { echo drop >> ~/ca/names.txt; ~/ca/issue.sh; }
+sudo docker exec nginx nginx -t
+sudo docker exec nginx nginx -s reload
+sudo docker compose up -d --force-recreate
+sleep 3
+curl -fsS http://127.0.0.1:8098/health && echo " drop healthy"
+curl -fsS http://127.0.0.1:8097/api/summary | head -c 300; echo
+curl -fsS http://127.0.0.1:8097/api/drop | head -c 120; echo
+EOF
+
+echo; echo "== done =="
+echo "Still to do by hand (see docs/deploy-dash-drop.md): Authentik picks up the blueprint on its own within a minute or"
+echo "check Admin > Customisation > Blueprints; add the Kuma monitor for https://drop.lab/health; set up devices."

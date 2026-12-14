@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Settings - Homelab</title>
+<link rel="icon" href="icons/notes.png">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Homelab">
+<meta name="theme-color" content="#14161b">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="shell.css">
+<script src="shell.js"></script>
+<style>main{max-width:1900px!important;padding:28px clamp(20px,2.6vw,56px) 80px!important}.themes{display:grid;grid-template-columns:repeat(2,minmax(0,92px));gap:10px}.th{padding:0;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:none;text-align:left;font-size:12px}.th.on{border-color:var(--acc)}.th i{display:block;height:38px}.th span{display:block;padding:5px 8px}.sw{margin-left:auto}.pin{color:var(--dim)}.pin.on{color:var(--warn)}.pin{background:none!important;border-radius:6px;width:40px;height:40px}.pin:hover{color:var(--warn)}.pin svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round}.pin.on svg{fill:currentColor}
+.arow img{width:30px;height:30px;object-fit:contain}.arow .ico{width:40px;height:40px}textarea{width:100%;min-height:90px;font:12px/1.4 ui-monospace,Consolas,monospace;color:var(--tx);background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px;resize:vertical}.setgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
+.s-app{grid-column:1}.s-wid{grid-column:2}.s-col3{grid-column:3;display:grid;gap:20px;align-content:start}.s-apps{grid-column:1 / -1}
+.s-apps #al{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));column-gap:28px}
+@media(max-width:1250px){.setgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.s-app{grid-column:1}.s-wid{grid-column:2}.s-col3{grid-column:1 / -1;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.setgrid{grid-template-columns:minmax(0,1fr)}.s-app,.s-wid,.s-col3,.s-apps{grid-column:1}.s-col3{grid-template-columns:minmax(0,1fr)}.s-apps #al{display:block}}
+.themes{grid-template-columns:repeat(4,92px)!important}@media(max-width:720px){.themes{grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%}.setgrid main,main{padding-left:14px!important;padding-right:14px!important}}.s-app .setrow:first-of-type{flex-wrap:wrap}main{margin:0 auto!important}.card h2 span{margin-left:12px;font-weight:400}
+</style>
+</head><body data-page="settings">
+<main>
+  <div class="pagehead"><div><h1>Settings</h1><div class="sub">Saved on the server, so every device shows the same Home.</div></div></div>
+
+  <div class="setgrid">
+  <section class="card s-app"><h2>Appearance</h2>
+    <div class="setrow" style="align-items:flex-start"><div class="t"><b>Theme</b><small>Bauhaus is the default. Light follows your device and goes dark at night.</small></div><div class="themes" id="th"></div></div>
+    <div class="setrow"><div class="t"><b>Accent colour</b><small>Highlights, active tabs, charts</small></div><div class="swatches" id="sw"></div></div>
+    <div class="setrow"><div class="t"><b>Font</b><small>Geist is served from the NUC, nothing loads from the internet</small></div><div class="seg" id="fnt"><button data-v="geist">Geist</button><button data-v="system">System</button></div></div>
+    <div class="setrow"><div class="t"><b>Density</b><small>Compact fits more on a screen</small></div><div class="seg" id="dens"><button data-v="cozy">Cozy</button><button data-v="compact">Compact</button></div></div>
+    <div class="setrow"><div class="t"><b>Refresh</b><small>Slow updates live data three times less often</small></div><div class="seg" id="ref"><button data-v="normal">Normal</button><button data-v="slow">Slow</button></div></div>
+    <div class="setrow"><div class="t"><b>Wallpaper</b><small>Your own picture behind everything. It is shrunk here before it is saved on the NUC.</small></div>
+      <div class="acts" style="display:flex;gap:8px"><button id="wup">Choose picture</button><button id="wrm" class="danger">Remove</button></div><input id="wfile" type="file" accept="image/*" hidden></div>
+  </section>
+  <section class="card s-wid"><h2 id="wh">Home widgets</h2><p class="dim small" id="wsub" style="margin:-6px 0 6px"></p><div id="wl"></div></section>
+  <div class="s-col3">
+  <section class="card s-lay"><h2>Home layout</h2>
+    <div class="setrow"><div class="t"><b>Separate layouts for phone and desktop</b><small id="splitnote">Off: this order is used everywhere</small></div><button class="sw" id="split" role="switch" aria-label="Separate layouts"></button></div>
+  </section>
+  <section class="card s-bak"><h2>Back up these settings</h2>
+    <p class="dim small" style="margin:0 0 10px">Copy this text somewhere safe, or paste saved text and press Import.</p>
+    <textarea id="jx" spellcheck="false"></textarea>
+    <div class="acts" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button id="jcopy">Copy</button><button id="jimp">Import</button><button id="jreset" class="danger">Reset to defaults</button></div>
+  </section>
+  </div>
+  <section class="card s-apps" id="apps"><h2>Apps <span>star to pin to Favourites, switch to show</span></h2><div id="al"><div class="sk" style="height:60px"></div></div></section>
+  </div>
+</main>
+<script>
+const {$, esc} = D;
+const NAMES = {apps: 'Apps', services: 'Services', nuc: 'NUC vitals', backups: 'Backups', speed: 'Internet speed', notes: 'Sticky notes', drop: 'Drop inbox', desktop: 'Desktop', cs2: 'CS2', links: 'My links'};
+const THEMES = [['bauhaus', 'Bauhaus', 'linear-gradient(90deg,#f1ece0 60%,#d63a2a 60% 75%,#f2b705 75% 90%,#1f4fb4 90%)'], ['auto', 'Light (auto)', 'linear-gradient(90deg,#f3f4f7 50%,#14161b 50%)'], ['paper', 'Warm paper', 'linear-gradient(90deg,#ede7dc 70%,#b5651d 70%)'], ['dark', 'Dark', 'linear-gradient(90deg,#14161b 70%,#9db8f5 70%)']];
+const COLORS = ['', '#9db8f5', '#7bd3a0', '#f0c674', '#f08a8a', '#c3a6f5', '#6fd3d8', '#f5a3c7', '#f5b07a'];
+let apps = [];
+const save = async patch => { const ok = await D.saveUI(patch); draw(); if (ok) D.toast('Saved'); };
+
+function draw() {
+  const ui = D.ui, pr = D.prof;
+  $('th').innerHTML = THEMES.map(([id, n, bg]) => `<button type="button" class="th ${ui.theme === id ? 'on' : ''}" data-t="${id}"><i style="background:${bg}"></i><span>${n}</span></button>`).join('');
+  $('sw').innerHTML = COLORS.map(c => `<button type="button" class="${c === ui.accent ? 'on' : ''}" style="background:${c || 'conic-gradient(#d63a2a,#f2b705,#1f4fb4,#d63a2a)'}" data-c="${c}" aria-label="${c ? 'Accent ' + c : 'Theme default accent'}" title="${c || 'Theme default'}"></button>`).join('');
+  for (const [id, key] of [['dens', 'density'], ['ref', 'refresh'], ['fnt', 'font']]) [...$(id).children].forEach(b => b.classList.toggle('on', b.dataset.v === ui[key]));
+  $('split').classList.toggle('on', ui.split); $('split').setAttribute('aria-checked', ui.split);
+  $('splitnote').textContent = ui.split ? 'On: what you change below applies to ' + (D.isPhone() ? 'phone' : 'desktop') + ' only. Open Settings on the other device to change that one.' : 'Off: this order is used everywhere';
+  $('wh').textContent = ui.split ? (D.isPhone() ? 'Home widgets - phone' : 'Home widgets - desktop') : 'Home widgets';
+  $('wsub').textContent = 'Order and on/off. Desktop shows the main widgets wide and the live panels in a side column; phone shows one stack.';
+  const ord = pr.widgets.order, hid = pr.widgets.hidden;
+  $('wl').innerHTML = ord.map((w, i) => `<div class="setrow"><div class="t"><b>${esc(NAMES[w] || w)}</b></div>
+    <button class="iconbtn" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(NAMES[w])} up">&uarr;</button>
+    <button class="iconbtn" data-dn="${i}" ${i === ord.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(NAMES[w])} down">&darr;</button>
+    <button class="sw ${hid.includes(w) ? '' : 'on'}" style="margin-left:0" data-w="${w}" role="switch" aria-checked="${!hid.includes(w)}" aria-label="Show ${esc(NAMES[w])}"></button></div>`).join('');
+  $('al').innerHTML = apps.map(a => `<div class="setrow arow"><div class="ico"><img src="${esc(a.icon)}" alt=""></div><div class="t"><b>${esc(a.name)}</b><small>${esc(a.category || '')}</small></div>
+    <button class="iconbtn pin ${ui.pinned.includes(a.name) ? 'on' : ''}" data-p="${esc(a.name)}" aria-label="Pin ${esc(a.name)}"><svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></button>
+    <button class="sw ${ui.hiddenApps.includes(a.name) ? '' : 'on'}" style="margin-left:0" data-a="${esc(a.name)}" role="switch" aria-checked="${!ui.hiddenApps.includes(a.name)}" aria-label="Show ${esc(a.name)}"></button></div>`).join('');
+  $('jx').value = JSON.stringify(ui, null, 1);
+}
+const toggle = (arr, v, on) => on ? arr.concat(arr.includes(v) ? [] : [v]) : arr.filter(x => x !== v);
+
+$('th').onclick = e => { const b = e.target.closest('[data-t]'); if (b) save({theme: b.dataset.t}); };
+$('sw').onclick = e => { const b = e.target.closest('[data-c]'); if (b) save({accent: b.dataset.c}); };
+$('dens').onclick = e => { const b = e.target.closest('[data-v]'); if (b) save({density: b.dataset.v}); };
+$('ref').onclick = e => { const b = e.target.closest('[data-v]'); if (b) save({refresh: b.dataset.v}); };
+$('fnt').onclick = e => { const b = e.target.closest('[data-v]'); if (b) save({font: b.dataset.v}); };
+$('split').onclick = () => {
+  const ui = D.ui;
+  if (ui.split) return save({split: false});
+  const ord = D.PHONE_ORDER, rest = ui.widgets.order.filter(w => !ord.includes(w));
+  save({split: true, phone: ui.phone || {layout: ui.layout, widgets: {order: ord.concat(rest), hidden: ui.widgets.hidden.slice()}, sizes: Object.assign({}, ui.sizes)}});
+};
+$('wl').onclick = e => {
+  const pr = D.prof, o = pr.widgets.order.slice(), h = pr.widgets.hidden;
+  const up = e.target.closest('[data-up]'), dn = e.target.closest('[data-dn]'), sw = e.target.closest('[data-w]'), z = e.target.closest('[data-z]');
+  if (z) save(D.profPatch({sizes: {...pr.sizes, [z.parentNode.dataset.sz]: z.dataset.z}}));
+  else if (up) { const i = +up.dataset.up; [o[i - 1], o[i]] = [o[i], o[i - 1]]; save(D.profPatch({widgets: {order: o, hidden: h}})); }
+  else if (dn) { const i = +dn.dataset.dn; [o[i + 1], o[i]] = [o[i], o[i + 1]]; save(D.profPatch({widgets: {order: o, hidden: h}})); }
+  else if (sw) save(D.profPatch({widgets: {order: o, hidden: toggle(h, sw.dataset.w, !h.includes(sw.dataset.w))}}));
+};
+/* wallpaper: shrink in the browser (max 1920 px, JPEG under ~800 kB), then send raw */
+$('wup').onclick = () => $('wfile').click();
+$('wfile').onchange = async () => {
+  const f = $('wfile').files[0]; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 1920 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    let q = .85, blob;
+    do { blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q)); q -= .1; } while (blob.size > 800000 && q > .2);
+    const r = await fetch('api/wallpaper', {method: 'POST', headers: {'X-Dash': '1', 'Content-Type': 'image/jpeg'}, body: blob});
+    if (!r.ok) throw new Error(r.status);
+    localStorage.setItem('dash.wall', Date.now());
+    save({wallpaper: true});
+  } catch (e) { D.toast('Could not use that picture'); }
+  $('wfile').value = '';
+};
+$('wrm').onclick = async () => { await D.post('api/wallpaper/clear', {}); save({wallpaper: false}); };
+$('al').onclick = e => {
+  const ui = D.ui, p = e.target.closest('[data-p]'), a = e.target.closest('[data-a]');
+  if (p) save({pinned: toggle(ui.pinned, p.dataset.p, !ui.pinned.includes(p.dataset.p))});
+  else if (a) save({hiddenApps: toggle(ui.hiddenApps, a.dataset.a, ui.hiddenApps.includes(a.dataset.a) ? false : true)});
+};
+$('jcopy').onclick = async () => { try { await navigator.clipboard.writeText($('jx').value); D.toast('Copied'); } catch { $('jx').select(); document.execCommand('copy'); D.toast('Copied'); } };
+$('jimp').onclick = () => { let v; try { v = JSON.parse($('jx').value); } catch { return D.toast('That is not valid settings text'); } save(v); };
+$('jreset').onclick = async () => { if (await D.confirm('Reset all appearance and Home settings?', 'Reset')) save(D.clean(null)); };
+
+(async () => {
+  const [c] = await Promise.all([D.get('api/config').catch(() => ({apps: []})), D.loadUI()]);
+  apps = c.apps || [];
+  draw();
+  if (location.hash === '#apps') $('apps').scrollIntoView();
+})();
+</script>
+</body></html>

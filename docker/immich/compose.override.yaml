@@ -1,0 +1,19 @@
+services:
+  immich-server:
+    cpus: 1.5                # NUC is 4 threads; keep Immich from pegging it (heat, 2026-12-14 crash)
+    cpu_shares: 256
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "991"
+      - "44"
+  immich-machine-learning:
+    cpus: 1.0
+    cpu_shares: 128
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}-openvino
+    device_cgroup_rules:
+      - 'c 189:* rmw'
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb

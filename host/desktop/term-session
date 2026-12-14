@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Entry point for the web terminal (term.lab): one persistent tmux session "main", so closing the
+# browser tab or losing the phone connection does not kill what is running (e.g. claude).
+if command -v tmux >/dev/null 2>&1; then exec tmux new-session -A -s main; else exec fish -l; fi

@@ -1,0 +1,27 @@
+server:
+  cacheDir: "/home/filebrowser/data/tmp"
+  disableUpdateCheck: true
+  filesystem:
+    createFilePermission: "664"
+    createDirectoryPermission: "2775"
+  database:
+    path: "/home/filebrowser/data/filebrowser.sqlite"
+  sources:
+    - path: "/srv"
+      name: "Failai"
+      config:
+        defaultEnabled: true
+        defaultPermissions:
+          view: true
+          download: true
+          modify: true
+          delete: true
+          create: true
+          configured: true
+auth:
+  methods:
+    password:
+      enabled: true
+      adminUsername: "user"
+frontend:
+  name: "Failai"

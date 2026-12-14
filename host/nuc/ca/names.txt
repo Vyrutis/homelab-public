@@ -1,0 +1,8 @@
+home grafana pihole jellyfin immich audiobooks kuma prometheus jellyseerr seerr vaultwarden ntfy desktop failai sonarr radarr prowlarr qbit auth portainer
+logs
+disks
+speed
+backups
+term
+knygynas
+cs2

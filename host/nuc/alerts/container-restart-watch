@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# container-restart-watch: ntfy alert when a container restarted >2 times since the last run (timer: every 5 min).
+set -u
+state=/var/lib/container-restart-watch/counts
+mkdir -p "${state%/*}"; touch "$state"
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+new=$(docker ps -a --format '{{.Names}}' | xargs -r docker inspect -f '{{.Name}} {{.RestartCount}}' | sed 's|^/||')
+while read -r name count; do
+  old=$(awk -v n="$name" '$1==n{print $2}' "$state")
+  if [ -n "$old" ] && [ "$((count - old))" -gt 2 ]; then
+    curl -s -o /dev/null -H "Title: homelab: $name keeps restarting" -H "Priority: high" \
+      -d "$((count - old)) restarts in the last 5 min (total $count). Logs: logs.lab or: lab logs $name" \
+      "http://127.0.0.1:8083/$topic"
+  fi
+done <<< "$new"
+printf '%s\n' "$new" > "$state"

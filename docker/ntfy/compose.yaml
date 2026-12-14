@@ -1,0 +1,12 @@
+services:
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: ntfy
+    restart: unless-stopped
+    command: serve
+    user: "1000:1000"
+    ports:
+      - "8083:80"
+    volumes:
+      - ./server.yml:/etc/ntfy/server.yml:ro
+      - /srv/ntfy:/var/cache/ntfy

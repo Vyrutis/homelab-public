@@ -1,0 +1,6 @@
+[Unit]
+Description=Alert on container restart loops
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/container-restart-watch

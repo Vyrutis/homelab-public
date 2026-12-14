@@ -1,0 +1,6 @@
+[Unit]
+Description=Media drive SMART and mount check
+OnFailure=notify-failure@%n.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/hdd-health

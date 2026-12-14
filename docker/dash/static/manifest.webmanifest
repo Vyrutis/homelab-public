@@ -1,0 +1,4 @@
+{"name":"Homelab","short_name":"Homelab","description":"Home dashboard for the NUC","start_url":"./","scope":"./","display":"standalone",
+ "background_color":"#f1ece0","theme_color":"#f1ece0",
+ "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"}],
+ "shortcuts":[{"name":"Monitoring","url":"./#monitoring"},{"name":"Desktop","url":"./#desktop"}]}

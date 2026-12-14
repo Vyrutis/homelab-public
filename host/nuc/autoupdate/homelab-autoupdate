@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# homelab-autoupdate: weekly pull + recreate of low-risk containers only (timer: Sun 06:00), ntfy summary.
+# Never touches databases, Immich, Pi-hole, Authentik, Vaultwarden, Jellyfin, *arr: those stay manual (lab update).
+# ntfy goes first so it is back up before the summary is sent.
+set -u
+SAFE=(ntfy homepage kuma dozzle scrutiny speedtest)
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+updated=() failed=()
+for d in "${SAFE[@]}"; do
+  dir=/home/user/docker/$d
+  [ -f "$dir/compose.yaml" ] || { failed+=("$d (no compose.yaml)"); continue; }
+  before=$(docker compose --project-directory "$dir" images -q 2>/dev/null | sort | tr '\n' ' ')
+  if ! docker compose --project-directory "$dir" pull -q >/dev/null 2>&1; then failed+=("$d (pull)"); continue; fi
+  docker compose --project-directory "$dir" up -d --remove-orphans >/dev/null 2>&1 || { failed+=("$d (start)"); continue; }
+  after=$(docker compose --project-directory "$dir" images -q 2>/dev/null | sort | tr '\n' ' ')
+  [ "$before" != "$after" ] && updated+=("$d")
+done
+sleep 60
+for d in "${SAFE[@]}"; do
+  bad=$(docker compose --project-directory "/home/user/docker/$d" ps -a --format '{{.Name}} {{.State}} {{.Health}}' 2>/dev/null | awk '$2!="running" || $3=="unhealthy"{print $1}')
+  [ -n "$bad" ] && failed+=("$d not healthy: $bad")
+done
+docker image prune -f >/dev/null 2>&1
+if [ ${#failed[@]} -gt 0 ]; then prio=high; title="homelab: auto-update problem"
+elif [ ${#updated[@]} -gt 0 ]; then prio=default; title="homelab: auto-update done"
+else exit 0; fi   # nothing new, nothing broken: stay quiet
+msg="Updated: ${updated[*]:-none}"
+[ ${#failed[@]} -gt 0 ] && msg+=$'\n'"Problems: $(printf '%s; ' "${failed[@]}")"$'\nLogs: lab logs <name>'
+curl -fsS -m 15 -H "Title: $title" -H "Priority: $prio" -H "Tags: package" -d "$msg" "http://127.0.0.1:8083/$topic" >/dev/null
+exit 0   # problems were already sent above; OnFailure is only for crashes of this script

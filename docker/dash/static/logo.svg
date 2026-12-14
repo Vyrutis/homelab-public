@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Homelab: a cat asleep on a server">
+  <title>Homelab</title>
+  <!-- server -->
+  <rect x="9" y="56" width="78" height="27" rx="8" fill="#262a33" stroke="#3b4150" stroke-width="1.5"/>
+  <rect x="20" y="65" width="26" height="3.5" rx="1.75" fill="#3b4150"/>
+  <rect x="20" y="72" width="18" height="3.5" rx="1.75" fill="#3b4150"/>
+  <circle cx="74" cy="69.5" r="3" fill="#7bd3a0"/>
+  <!-- tail hanging over the front -->
+  <path d="M77 55 C89 56 91 68 83 76" fill="none" stroke="#9db8f5" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- body -->
+  <path d="M15 57 C13 40 28 32 46 33 C64 34 79 41 79 57 Z" fill="#9db8f5"/>
+  <!-- head, resting on its paws -->
+  <path d="M19 41 L21 28 L30 36 Z M33 36 L42 28 L43 41 Z" fill="#b8cbf7" stroke="#14161b" stroke-width="2" stroke-linejoin="round"/>
+  <ellipse cx="31" cy="47" rx="14" ry="10.5" fill="#b8cbf7" stroke="#14161b" stroke-width="2"/>
+  <path d="M22.5 46.5 q3.5 3.5 7 0 M33.5 46.5 q3.5 3.5 7 0" fill="none" stroke="#14161b" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M29.6 51 h3 l-1.5 1.7 Z" fill="#14161b"/>
+  <!-- z z -->
+  <path d="M60 22 h7 l-7 8 h7 M71 11 h5 l-5 6 h5" fill="none" stroke="#9096a3" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

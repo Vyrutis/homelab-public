@@ -1,0 +1,14 @@
+services:
+  filebrowser:
+    image: ghcr.io/gtsteffaniak/filebrowser:stable
+    container_name: filebrowser
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: .env
+    environment:
+      FILEBROWSER_CONFIG: /home/filebrowser/data/config.yaml
+    ports:
+      - "127.0.0.1:8084:80"
+    volumes:
+      - /srv/share:/srv
+      - /srv/filebrowser/quantum:/home/filebrowser/data

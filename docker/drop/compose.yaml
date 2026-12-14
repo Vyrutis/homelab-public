@@ -1,0 +1,25 @@
+services:
+  drop:
+    image: python:3.13-alpine
+    container_name: drop
+    restart: unless-stopped
+    user: "1000:1000"
+    network_mode: host                     # serves 127.0.0.1:8098 (nginx drop.lab -> here)
+    command: ["python", "-u", "/app/server.py"]
+    env_file: .env                         # DROP_TOKENS="iphone:<tok>,desktop:<tok>,windows:<tok>,laptop:<tok>" (tokens >= 16 chars, not in repo)
+    environment:
+      PORT: "8098"
+      DROP_DIR: /data
+      DROP_MAX_GB: "5"
+      DROP_KEEP_DAYS: "30"                 # unpinned items are deleted after this many days; 0 = keep forever
+    volumes:
+      - ./:/app:ro
+      - /srv/drop:/data                    # files and index.json; create with: sudo install -d -o 1000 -g 1000 /srv/drop
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8098/health')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

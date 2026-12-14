@@ -1,0 +1,36 @@
+# cs2-dash (source: ~/Projects/cs2-dash on the desktop, rsync'd to /srv/cs2dash/src).
+# Phone page + GSI endpoint via nginx: cs2.lab -> 127.0.0.1:3011 (conf.d/cs2.conf).
+services:
+  cs2dash-gsi:
+    build: /srv/cs2dash/src
+    image: cs2dash:local
+    container_name: cs2dash-gsi
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: .env
+    ports:
+      - "127.0.0.1:3011:3011"
+    volumes:
+      - /srv/cs2dash/data:/data
+    labels:
+      diun.enable: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3011/health')"]
+      interval: 60s
+
+  cs2dash-ingest:
+    image: cs2dash:local
+    pull_policy: never   # built by cs2dash-gsi
+    container_name: cs2dash-ingest
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file: .env
+    command: ["python", "-m", "cs2dash", "ingest", "--watch"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # ntfy on :8083
+    volumes:
+      - /srv/cs2dash/data:/data
+      - /srv/cs2dash/inbox:/inbox
+    labels:
+      diun.enable: "false"
+    depends_on: [cs2dash-gsi]

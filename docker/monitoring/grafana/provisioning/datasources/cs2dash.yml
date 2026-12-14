@@ -1,0 +1,11 @@
+# Goes in the NUC Grafana provisioning/datasources/. Needs the SQLite plugin:
+# GF_PLUGINS_PREINSTALL: "frser-sqlite-datasource" in the grafana service, and the
+# DB mounted read-only, e.g. /srv/cs2dash/data:/cs2dash:ro
+apiVersion: 1
+datasources:
+  - name: cs2dash
+    uid: cs2dash
+    type: frser-sqlite-datasource
+    access: proxy
+    jsonData:
+      path: /cs2dash/cs2dash.db

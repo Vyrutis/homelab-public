@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Administration - Homelab</title>
+<link rel="icon" href="icons/notes.png">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Homelab">
+<meta name="theme-color" content="#14161b">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="shell.css">
+<script src="shell.js"></script>
+<style>
+main{max-width:980px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.adm{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:16px 10px 14px;border-radius:20px;text-decoration:none;color:var(--tx);border:1px solid var(--line);background:var(--card2);transition:transform .16s,background .16s}
+.adm:hover{background:var(--hov2);transform:translateY(-2px)}
+.adm:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.adm .ic{width:56px;height:56px;border-radius:16px;background:var(--card);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+.adm .ic img{width:36px;height:36px;object-fit:contain}
+.adm b{font-size:14.5px}
+.adm small{font-size:12px;color:var(--dim);line-height:1.3}
+.adm.ext b:after{content:" \2197";color:var(--dim);font-weight:400}
+</style>
+</head><body data-page="admin">
+<main>
+  <div class="pagehead"><div><h1>Administration</h1><div class="sub">The admin and settings page of every app and service. Opens in a new tab.</div></div></div>
+  <div id="groups"><div class="sk" style="height:140px"></div></div>
+</main>
+<script>
+(async () => {
+  const {$, esc} = D;
+  let c; try { c = await D.get('api/config'); } catch { $('groups').innerHTML = '<p class="empty">The dash backend did not answer.</p>'; return; }
+  const by = {};
+  for (const a of c.admin || []) (by[a.group] = by[a.group] || []).push(a);
+  $('groups').innerHTML = Object.entries(by).map(([g, list]) => `<section class="card"><h2>${esc(g)}</h2><div class="agrid">${list.map(a =>
+    `<a class="adm ${/^https:\/\/[^/]*\.lab/.test(a.url) ? '' : 'ext'}" href="${esc(a.url)}" target="_blank" rel="noopener"><div class="ic"><img src="${esc(a.icon)}" alt="" loading="lazy"></div><b>${esc(a.name)}</b><small>${esc(a.note || '')}</small></a>`).join('')}</div></section>`).join('')
+    || '<p class="empty">No admin panels configured.</p>';
+})();
+</script>
+</body></html>

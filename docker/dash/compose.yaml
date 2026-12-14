@@ -1,0 +1,47 @@
+# Custom home dashboard, served at home.lab (it replaced Homepage 2026-12-14; dash.lab redirects here).
+# Backend = stdlib python (server.py), host network: reads Kuma (:3001), Glances (:61208), desktop panel (:8091), cs2dash (:3011).
+services:
+  dash:
+    depends_on: [dockerproxy, dockerproxy-ro]
+    image: python:3.13-alpine
+    container_name: dash
+    restart: unless-stopped
+    user: "1000:1000"
+    network_mode: host                       # serves 127.0.0.1:8097 (nginx dash.lab -> here)
+    command: ["python", "-u", "/app/server.py"]
+    env_file: .env                           # CS2DASH_STEAMID=...; DROP_TOKEN=<the "dash" token from drop's DROP_TOKENS> (Drop widget; optional)
+    environment:
+      PORT: "8097"
+      DATA_DIR: /data
+      CS2_DB: /cs2/cs2dash.db
+      DROP_URL: http://127.0.0.1:8098        # drop backend (host network)
+    volumes:
+      - ./:/app:ro
+      - /srv/dash/data:/data                 # links.json (edited from the page)
+      - /srv/cs2dash/data:/cs2:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8097/health')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}
+
+  # Two socket proxies, both bound to 127.0.0.1 only:
+  #  - read-only (2377): list + inspect containers
+  #  - control (2376): POST allowed but ONLY start/stop/restart (CONTAINERS is off, so no create/exec/delete)
+  dockerproxy-ro:
+    image: ghcr.io/tecnativa/docker-socket-proxy:latest
+    container_name: dash-dockerproxy-ro
+    restart: unless-stopped
+    environment: {CONTAINERS: 1, POST: 0}
+    ports: ["127.0.0.1:2377:2375"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+  dockerproxy:
+    image: ghcr.io/tecnativa/docker-socket-proxy:latest
+    container_name: dash-dockerproxy
+    restart: unless-stopped
+    environment: {POST: 1, ALLOW_START: 1, ALLOW_STOP: 1, ALLOW_RESTARTS: 1}
+    ports: ["127.0.0.1:2376:2375"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]

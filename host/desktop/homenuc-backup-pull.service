@@ -1,0 +1,7 @@
+[Unit]
+Description=Mirror homenuc restic repo to /mnt/backup/config-bak
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/homenuc-backup-pull
+Nice=15
+IOSchedulingClass=idle

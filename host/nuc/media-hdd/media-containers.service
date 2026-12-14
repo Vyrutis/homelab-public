@@ -1,0 +1,15 @@
+[Unit]
+Description=Start media containers once the media drive (/data) is mounted
+RequiresMountsFor=/data
+After=docker.service data.mount
+Requires=docker.service
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# restart (not start): a container docker auto-started at boot before the drive was up may be looking at an empty /data
+ExecStart=/usr/bin/docker restart jellyfin sonarr radarr qbittorrent audiobookshelf
+
+[Install]
+WantedBy=multi-user.target

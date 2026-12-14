@@ -1,0 +1,503 @@
+{
+ "apps": [
+  {
+   "name": "Jellyfin",
+   "icon": "icons/jellyfin.png",
+   "url": "https://jellyfin.lab",
+   "category": "Media"
+  },
+  {
+   "name": "Seerr",
+   "icon": "icons/jellyseerr.png",
+   "url": "https://jellyseerr.lab",
+   "category": "Media"
+  },
+  {
+   "name": "Immich",
+   "icon": "icons/immich.png",
+   "url": "https://immich.lab",
+   "category": "Media"
+  },
+  {
+   "name": "Audiobookshelf",
+   "icon": "icons/audiobookshelf.png",
+   "url": "https://knygynas.lab",
+   "category": "Media"
+  },
+  {
+   "name": "Notes",
+   "icon": "icons/notes.png",
+   "url": "https://notes.lab",
+   "category": "Files and passwords"
+  },
+  {
+   "name": "Drop",
+   "icon": "icons/drop.png",
+   "url": "https://drop.lab",
+   "category": "Files and passwords"
+  },
+  {
+   "name": "Files",
+   "icon": "icons/filebrowser.png",
+   "url": "https://failai.lab",
+   "category": "Files and passwords"
+  },
+  {
+   "name": "Vaultwarden",
+   "icon": "icons/vaultwarden.png",
+   "url": "https://vaultwarden.lab",
+   "category": "Files and passwords"
+  },
+  {
+   "name": "Sonarr",
+   "icon": "icons/sonarr.png",
+   "url": "https://sonarr.lab",
+   "category": "Downloads"
+  },
+  {
+   "name": "Radarr",
+   "icon": "icons/radarr.png",
+   "url": "https://radarr.lab",
+   "category": "Downloads"
+  },
+  {
+   "name": "Prowlarr",
+   "icon": "icons/prowlarr.png",
+   "url": "https://prowlarr.lab",
+   "category": "Downloads"
+  },
+  {
+   "name": "qBittorrent",
+   "icon": "icons/qbittorrent.png",
+   "url": "https://qbit.lab",
+   "category": "Downloads"
+  },
+  {
+   "name": "Backups",
+   "icon": "icons/backrest.png",
+   "url": "https://backups.lab",
+   "category": "System"
+  },
+  {
+   "name": "Grafana",
+   "icon": "icons/grafana.png",
+   "url": "https://grafana.lab",
+   "category": "Monitoring"
+  },
+  {
+   "name": "Uptime Kuma",
+   "icon": "icons/uptime-kuma.png",
+   "url": "https://kuma.lab",
+   "category": "Monitoring"
+  },
+  {
+   "name": "Speedtest",
+   "icon": "icons/speedtest-tracker.png",
+   "url": "https://speed.lab",
+   "category": "Monitoring"
+  },
+  {
+   "name": "Logs",
+   "icon": "icons/dozzle.png",
+   "url": "https://logs.lab",
+   "category": "Monitoring"
+  },
+  {
+   "name": "Disks",
+   "icon": "icons/scrutiny.png",
+   "url": "https://disks.lab",
+   "category": "Monitoring"
+  },
+  {
+   "name": "Portainer",
+   "icon": "icons/portainer.png",
+   "url": "https://portainer.lab",
+   "category": "Monitoring"
+  },
+  {
+   "name": "Pi-hole",
+   "icon": "icons/pi-hole.png",
+   "url": "https://pihole.lab",
+   "category": "System"
+  },
+  {
+   "name": "Authentik",
+   "icon": "icons/authentik.png",
+   "url": "https://auth.lab",
+   "category": "System"
+  }
+ ],
+ "terminal": "https://term.lab",
+ "cs2_stats": "https://grafana.lab/d/cs2-overview",
+ "links": [
+  {
+   "name": "Tailscale admin",
+   "url": "https://login.tailscale.com/admin/machines"
+  },
+  {
+   "name": "GitHub: homelab",
+   "url": "https://github.com/<user>/homelab"
+  },
+  {
+   "name": "GitHub: <user>",
+   "url": "https://github.com/<user>"
+  },
+  {
+   "name": "Arch news",
+   "url": "https://archlinux.org/news/"
+  }
+ ],
+ "app_categories": [
+  "Media",
+  "Files and passwords",
+  "Downloads",
+  "Monitoring",
+  "System"
+ ],
+ "services": {
+  "Jellyfin": {
+   "container": "jellyfin",
+   "icon": "jellyfin",
+   "url": "https://jellyfin.lab"
+  },
+  "Immich": {
+   "container": "immich_server",
+   "icon": "immich",
+   "url": "https://immich.lab"
+  },
+  "Audiobookshelf": {
+   "container": "audiobookshelf",
+   "icon": "audiobookshelf",
+   "url": "https://knygynas.lab"
+  },
+  "Seerr": {
+   "container": "seerr",
+   "icon": "jellyseerr",
+   "url": "https://jellyseerr.lab"
+  },
+  "Vaultwarden": {
+   "container": "vaultwarden",
+   "icon": "vaultwarden",
+   "url": "https://vaultwarden.lab"
+  },
+  "ntfy": {
+   "container": "ntfy",
+   "icon": "ntfy",
+   "url": "https://ntfy.lab"
+  },
+  "Grafana": {
+   "container": "grafana",
+   "icon": "grafana",
+   "url": "https://grafana.lab"
+  },
+  "Authentik": {
+   "container": "authentik-server",
+   "icon": "authentik",
+   "url": "https://auth.lab"
+  },
+  "Speedtest": {
+   "container": "speedtest-tracker",
+   "icon": "speedtest-tracker",
+   "url": "https://speed.lab"
+  },
+  "Pi-hole admin": {
+   "container": "pihole",
+   "icon": "pi-hole",
+   "url": "https://pihole.lab"
+  },
+  "CS2 dash": {
+   "container": "cs2dash-gsi",
+   "icon": "docker",
+   "url": "/cs2"
+  },
+  "Sonarr gate": {
+   "icon": "sonarr"
+  },
+  "Radarr gate": {
+   "icon": "radarr"
+  },
+  "Prowlarr gate": {
+   "icon": "prowlarr"
+  },
+  "Qbit gate": {
+   "icon": "qbittorrent"
+  },
+  "Failai gate": {
+   "icon": "filebrowser"
+  },
+  "Backups gate": {
+   "icon": "backrest"
+  },
+  "Portainer gate": {
+   "icon": "portainer"
+  },
+  "Prometheus gate": {
+   "icon": "prometheus"
+  },
+  "Logs gate": {
+   "icon": "dozzle"
+  },
+  "Sonarr": {
+   "container": "sonarr",
+   "icon": "sonarr",
+   "url": "https://sonarr.lab"
+  },
+  "Radarr": {
+   "container": "radarr",
+   "icon": "radarr",
+   "url": "https://radarr.lab"
+  },
+  "Prowlarr": {
+   "container": "prowlarr",
+   "icon": "prowlarr",
+   "url": "https://prowlarr.lab"
+  },
+  "qBittorrent": {
+   "container": "qbittorrent",
+   "icon": "qbittorrent",
+   "url": "https://qbit.lab"
+  },
+  "Scrutiny": {
+   "container": "scrutiny",
+   "icon": "scrutiny",
+   "url": "https://disks.lab"
+  },
+  "filebrowser": {
+   "container": "filebrowser",
+   "icon": "filebrowser",
+   "url": "https://failai.lab"
+  },
+  "backrest": {
+   "container": "backrest",
+   "icon": "backrest",
+   "url": "https://backups.lab"
+  },
+  "portainer": {
+   "container": "portainer",
+   "icon": "portainer",
+   "url": "https://portainer.lab"
+  },
+  "dozzle": {
+   "container": "dozzle",
+   "icon": "dozzle",
+   "url": "https://logs.lab"
+  },
+  "authentik-worker": {
+   "container": "authentik-worker",
+   "icon": "authentik"
+  },
+  "immich_postgres": {
+   "container": "immich_postgres",
+   "icon": "postgresql"
+  },
+  "immich_redis": {
+   "container": "immich_redis",
+   "icon": "redis"
+  },
+  "immich_machine_learning": {
+   "container": "immich_machine_learning",
+   "icon": "immich"
+  },
+  "nginx": {
+   "container": "nginx",
+   "icon": "nginx"
+  },
+  "tailnet-dns": {
+   "container": "tailnet-dns",
+   "icon": "tailscale"
+  },
+  "prometheus": {
+   "container": "prometheus",
+   "icon": "prometheus"
+  },
+  "node-exporter": {
+   "container": "node-exporter",
+   "icon": "prometheus"
+  },
+  "cadvisor": {
+   "container": "cadvisor",
+   "icon": "cadvisor"
+  },
+  "glances": {
+   "container": "glances",
+   "icon": "glances"
+  },
+  "diun": {
+   "container": "diun",
+   "icon": "diun"
+  },
+  "Pi-hole DNS (house)": {
+   "container": "pihole",
+   "icon": "pi-hole"
+  },
+  "Tailnet DNS": {
+   "container": "tailnet-dns",
+   "icon": "tailscale"
+  },
+  "Internet": {
+   "icon": "tailscale"
+  }
+ },
+ "protected": [
+  "nginx",
+  "authentik-server",
+  "authentik-worker",
+  "authentik-postgresql",
+  "pihole",
+  "tailnet-dns",
+  "dash",
+  "dash-dockerproxy",
+  "uptime-kuma",
+  "dash-dockerproxy-ro"
+ ],
+ "service_notes": {
+  "nginx": "Serves every .lab name. Locked.",
+  "pihole": "House DNS. Locked.",
+  "tailnet-dns": "DNS for the Tailscale network. Locked.",
+  "authentik-server": "Sign-in for the dashboard and most apps. Locked.",
+  "authentik-worker": "Sign-in background worker. Locked.",
+  "immich_postgres": "Immich database. Stopping it breaks Immich."
+ },
+ "admin": [
+  {
+   "group": "Media",
+   "name": "Jellyfin",
+   "icon": "icons/jellyfin.png",
+   "url": "https://jellyfin.lab/web/#/dashboard",
+   "note": "Users, libraries, playback, plugins"
+  },
+  {
+   "group": "Media",
+   "name": "Seerr",
+   "icon": "icons/jellyseerr.png",
+   "url": "https://jellyseerr.lab/settings",
+   "note": "Requests, users, Sonarr and Radarr links"
+  },
+  {
+   "group": "Media",
+   "name": "Immich",
+   "icon": "icons/immich.png",
+   "url": "https://immich.lab/admin",
+   "note": "Users, jobs, machine learning, storage"
+  },
+  {
+   "group": "Media",
+   "name": "Audiobookshelf",
+   "icon": "icons/audiobookshelf.png",
+   "url": "https://knygynas.lab/config",
+   "note": "Users, libraries, backups"
+  },
+  {
+   "group": "Downloads",
+   "name": "Sonarr",
+   "icon": "icons/sonarr.png",
+   "url": "https://sonarr.lab/settings",
+   "note": "Quality, indexers, download clients"
+  },
+  {
+   "group": "Downloads",
+   "name": "Radarr",
+   "icon": "icons/radarr.png",
+   "url": "https://radarr.lab/settings",
+   "note": "Quality, indexers, download clients"
+  },
+  {
+   "group": "Downloads",
+   "name": "Prowlarr",
+   "icon": "icons/prowlarr.png",
+   "url": "https://prowlarr.lab/settings",
+   "note": "Indexers and app sync"
+  },
+  {
+   "group": "Downloads",
+   "name": "qBittorrent",
+   "icon": "icons/qbittorrent.png",
+   "url": "https://qbit.lab",
+   "note": "Options are under the gear in the toolbar"
+  },
+  {
+   "group": "Network and identity",
+   "name": "Authentik",
+   "icon": "icons/authentik.png",
+   "url": "https://auth.lab/if/admin/",
+   "note": "Single sign-on: users, apps, providers"
+  },
+  {
+   "group": "Network and identity",
+   "name": "Pi-hole",
+   "icon": "icons/pi-hole.png",
+   "url": "https://pihole.lab/admin/settings",
+   "note": "DNS, block lists, local names"
+  },
+  {
+   "group": "Network and identity",
+   "name": "Tailscale",
+   "icon": "icons/tailscale.png",
+   "url": "https://login.tailscale.com/admin/machines",
+   "note": "Devices, keys, access rules"
+  },
+  {
+   "group": "Monitoring",
+   "name": "Uptime Kuma",
+   "icon": "icons/uptime-kuma.png",
+   "url": "https://kuma.lab/settings/general",
+   "note": "Monitors, notifications, status page"
+  },
+  {
+   "group": "Monitoring",
+   "name": "Grafana",
+   "icon": "icons/grafana.png",
+   "url": "https://grafana.lab/admin",
+   "note": "Users, data sources, alerts"
+  },
+  {
+   "group": "Monitoring",
+   "name": "Speedtest Tracker",
+   "icon": "icons/speedtest-tracker.png",
+   "url": "https://speed.lab/admin",
+   "note": "Schedule, servers, results"
+  },
+  {
+   "group": "Monitoring",
+   "name": "Scrutiny",
+   "icon": "icons/scrutiny.png",
+   "url": "https://disks.lab",
+   "note": "Drive health and alert settings"
+  },
+  {
+   "group": "Monitoring",
+   "name": "Dozzle",
+   "icon": "icons/dozzle.png",
+   "url": "https://logs.lab",
+   "note": "Container logs"
+  },
+  {
+   "group": "System",
+   "name": "Portainer",
+   "icon": "icons/portainer.png",
+   "url": "https://portainer.lab/#!/settings",
+   "note": "Containers, stacks, users"
+  },
+  {
+   "group": "System",
+   "name": "Backrest",
+   "icon": "icons/backrest.png",
+   "url": "https://backups.lab",
+   "note": "Backup plans, snapshots, restore"
+  },
+  {
+   "group": "System",
+   "name": "ntfy",
+   "icon": "icons/ntfy.png",
+   "url": "https://ntfy.lab",
+   "note": "Alert topics and notifications"
+  },
+  {
+   "group": "System",
+   "name": "File Browser",
+   "icon": "icons/filebrowser.png",
+   "url": "https://failai.lab",
+   "note": "Users, shares and files"
+  }
+ ]
+}

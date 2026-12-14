@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""drop: command line for drop.lab (shared inbox on the NUC). Python 3 standard library only.
+
+  drop send FILE...        upload files            drop text "hello"   send text (or a link); `echo hi | drop text -`
+  drop ls                  list items              drop get ID [DIR]   download an item (text/link items are printed)
+  drop rm ID               delete an item          drop watch          wait for new items, desktop notification for each
+
+Token: ~/.config/homelab/drop-token (one line, made on the NUC, see docs/drop.md). Server: $DROP_URL or https://drop.lab. `watch` skips items from the token named $DROP_ME (default desktop).
+"""
+import json, os, socket, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+
+URL = os.environ.get("DROP_URL", "https://drop.lab").rstrip("/")
+TOKEN_FILE = os.path.expanduser(os.environ.get("DROP_TOKEN_FILE", "~/.config/homelab/drop-token"))
+CTX = ssl.create_default_context(cafile=os.environ["DROP_CA"]) if os.environ.get("DROP_CA") else None
+
+
+def token():
+    try:
+        with open(TOKEN_FILE) as f:
+            return f.read().strip()
+    except OSError:
+        sys.exit(f"no token: put it in {TOKEN_FILE}")
+
+
+def call(method, path, body=None, headers=None, length=None, timeout=60):
+    h = {"Authorization": "Bearer " + token(), "X-Drop": "1", **(headers or {})}
+    if length is not None:
+        h["Content-Length"] = str(length)
+    req = urllib.request.Request(URL + path, data=body, method=method, headers=h)
+    try:
+        return urllib.request.urlopen(req, timeout=timeout, context=CTX)
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.load(e).get("error", e.reason)
+        except Exception:
+            msg = e.reason
+        sys.exit(f"error {e.code}: {msg}")
+    except (urllib.error.URLError, socket.timeout, OSError) as e:
+        sys.exit(f"cannot reach {URL}: {getattr(e, 'reason', e)}")
+
+
+def size(n):
+    for u in ("B", "KB", "MB", "GB"):
+        if n < 1024 or u == "GB":
+            return f"{n:.0f} {u}" if u == "B" else f"{n:.1f} {u}"
+        n /= 1024
+
+
+def cmd_send(files):
+    if not files:
+        sys.exit("usage: drop send FILE...")
+    for p in files:
+        if not os.path.isfile(p):
+            print(f"skip {p}: not a file", file=sys.stderr)
+            continue
+        n = os.path.getsize(p)
+        with open(p, "rb") as f:
+            r = call("POST", "/api/file", f, {"X-Filename": urllib.parse.quote(os.path.basename(p)),
+                                              "X-Device": os.uname().nodename if hasattr(os, "uname") else "pc",
+                                              "Content-Type": "application/octet-stream"}, n, timeout=3600)
+        it = json.load(r)
+        print(f"sent {it['name']} ({size(n)}) id {it['id']}")
+
+
+def cmd_text(args):
+    text = sys.stdin.read() if args == ["-"] else " ".join(args)
+    if not text.strip():
+        sys.exit('usage: drop text "..."   (or: ... | drop text -)')
+    body = json.dumps({"text": text}).encode()
+    it = json.load(call("POST", "/api/text", body, {"Content-Type": "application/json"}, len(body)))
+    print(f"sent {it['kind']} id {it['id']}")
+
+
+def items():
+    return json.load(call("GET", "/api/items?since=-1"))["items"]
+
+
+def cmd_ls():
+    for it in items():
+        what = it["name"] if it["kind"] == "file" else it["text"].replace("\n", " ")[:60]
+        age = time.strftime("%m-%d %H:%M", time.localtime(it["created"]))
+        print(f"{it['id']}  {age}  {it['device']:<10} {it['kind']:<4} {size(it['size']):>9}  {'*' if it.get('pinned') else ' '} {what}")
+
+
+def cmd_get(args):
+    if not args:
+        sys.exit("usage: drop get ID [DIR]")
+    it = next((i for i in items() if i["id"] == args[0]), None)
+    if not it:
+        sys.exit("no such item")
+    if it["kind"] != "file":
+        print(it["text"])
+        return
+    out = os.path.join(args[1] if len(args) > 1 else ".", os.path.basename(it["name"]))
+    if os.path.exists(out):
+        stem, ext = os.path.splitext(out)
+        out = f"{stem}-{it['id'][:4]}{ext}"
+    r = call("GET", "/api/file/" + it["id"], timeout=3600)
+    with open(out, "wb") as f:
+        while True:
+            b = r.read(1 << 20)
+            if not b:
+                break
+            f.write(b)
+    print("saved", out)
+
+
+def cmd_rm(args):
+    if not args:
+        sys.exit("usage: drop rm ID")
+    call("DELETE", "/api/items/" + args[0])
+    print("deleted")
+
+
+def cmd_watch():
+    me = os.environ.get("DROP_ME", "desktop")      # the server records the token name as the device: skip our own sends
+    seq, seen = -1, None
+    while True:
+        try:
+            r = json.load(call("GET", f"/api/items?since={seq}&wait=20", timeout=40))
+        except SystemExit:
+            time.sleep(10)
+            continue
+        if r.get("same"):
+            continue
+        seq = r["seq"]
+        ids = {i["id"] for i in r["items"]}
+        if seen is not None:
+            for it in r["items"]:
+                if it["id"] not in seen and it["device"] != me:
+                    what = it["name"] if it["kind"] == "file" else it["text"][:80]
+                    msg = f"{it['device']}: {what}"
+                    print(msg, flush=True)
+                    subprocess.run(["notify-send", "-a", "drop", "Drop", msg], stderr=subprocess.DEVNULL)
+        seen = ids
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__)
+    elif a[0] == "send":
+        cmd_send(a[1:])
+    elif a[0] == "text":
+        cmd_text(a[1:])
+    elif a[0] == "ls":
+        cmd_ls()
+    elif a[0] == "get":
+        cmd_get(a[1:])
+    elif a[0] == "rm":
+        cmd_rm(a[1:])
+    elif a[0] == "watch":
+        cmd_watch()
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    for st in (sys.stdout, sys.stderr):
+        st.reconfigure(errors="replace")       # a console that cannot show a name must not crash `ls`
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

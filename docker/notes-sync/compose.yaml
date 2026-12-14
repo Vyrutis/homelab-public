@@ -1,0 +1,23 @@
+services:
+  notes-sync:
+    image: python:3.13-alpine
+    container_name: notes-sync
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["python", "-u", "/app/server.py"]
+    ports:
+      - "127.0.0.1:8094:8094"      # nginx notes.lab -> here (bearer token, no SSO: the clients are scripts)
+    environment:
+      NOTES_DB: /data/notes.db
+      NOTES_TOKENS: /data/tokens
+    volumes:
+      - ./server.py:/app/server.py:ro
+      - /srv/notes-sync:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8094/health')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

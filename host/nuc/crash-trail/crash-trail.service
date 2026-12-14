@@ -1,0 +1,5 @@
+[Unit]
+Description=Crash trail heartbeat (temps, load, memory)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/crash-trail

@@ -1,0 +1,6 @@
+base-url: "http://100.64.0.1:8083"
+listen-http: ":80"
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "168h"
+behind-proxy: true
+upstream-base-url: "https://ntfy.sh"

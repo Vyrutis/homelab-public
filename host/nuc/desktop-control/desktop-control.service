@@ -1,0 +1,9 @@
+[Unit]
+Description=Desktop wake/shutdown panel
+After=network-online.target
+[Service]
+User=user
+ExecStart=/usr/bin/python3 /home/user/desktop-control/server.py
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

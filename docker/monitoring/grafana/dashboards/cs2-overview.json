@@ -1,0 +1,41 @@
+{
+  "uid": "cs2-overview",
+  "title": "CS2 overview",
+  "tags": ["cs2"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "time": { "from": "now-30d", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "ADR per match",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "frser-sqlite-datasource", "uid": "cs2dash" },
+      "targets": [{ "refId": "A", "queryType": "time series", "timeColumns": ["time"],
+        "queryText": "SELECT m.started_at AS time, p.adr FROM player_stats p JOIN matches m ON m.id = p.match_id WHERE p.steamid = '${steamid}' ORDER BY time" }]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Headshot %",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "frser-sqlite-datasource", "uid": "cs2dash" },
+      "targets": [{ "refId": "A", "queryType": "time series", "timeColumns": ["time"],
+        "queryText": "SELECT m.started_at AS time, p.hs_pct FROM player_stats p JOIN matches m ON m.id = p.match_id WHERE p.steamid = '${steamid}' ORDER BY time" }]
+    },
+    {
+      "id": 3, "type": "barchart", "title": "Win rate by map",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "frser-sqlite-datasource", "uid": "cs2dash" },
+      "targets": [{ "refId": "A", "queryType": "table",
+        "queryText": "SELECT map, round(100.0 * sum(result = 'win') / count(*), 1) AS win_pct, count(*) AS games FROM matches WHERE result IS NOT NULL GROUP BY map ORDER BY games DESC" }]
+    },
+    {
+      "id": 4, "type": "table", "title": "Recent matches",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "frser-sqlite-datasource", "uid": "cs2dash" },
+      "targets": [{ "refId": "A", "queryType": "table",
+        "queryText": "SELECT datetime(m.started_at, 'unixepoch', 'localtime') AS played, m.map, m.score_us || ':' || m.score_them AS score, m.result, p.kills, p.deaths, p.adr, p.hs_pct FROM matches m LEFT JOIN player_stats p ON p.match_id = m.id AND p.steamid = '${steamid}' ORDER BY m.started_at DESC LIMIT 20" }]
+    }
+  ],
+  "templating": { "list": [
+    { "name": "steamid", "type": "textbox", "label": "SteamID64", "query": "76561198124209552", "current": { "text": "76561198124209552", "value": "76561198124209552" } }
+  ] }
+}

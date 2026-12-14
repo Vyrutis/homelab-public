@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# At boot: decide whether the previous boot ended cleanly, log it, and send an ntfy message with the last heartbeat.
+D=/var/log/crash-trail; mkdir -p "$D"
+prev=$(journalctl -b -1 --no-pager -o short-iso 2>/dev/null)
+[ -z "$prev" ] && exit 0
+last=$(tail -n 1 <<<"$prev" | cut -c1-25)
+if grep -q "Journal stopped" <<<"$prev"; then
+  how=$(grep -o -E "Reached target (System Power Off|System Reboot|Reboot|System Halt)" <<<"$prev" | tail -1)
+  state=clean; title="homelab restarted: ${how:-clean shutdown}"; pri=default; tag=information_source
+else
+  state=UNCLEAN; title="homelab CRASHED or lost power"; pri=urgent; tag=rotating_light
+fi
+trail=$(tail -n 3 "$D/trail.log" 2>/dev/null)
+body=$(printf 'Previous boot: %s, last journal entry %s\nLast heartbeats:\n%s' "$state" "$last" "$trail")
+echo "$(date +%FT%T) boot: previous=$state last_entry=$last" >> "$D/boots.log"
+printf '%s\n' "$body" >> "$D/boots.log"
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+for _ in $(seq 24); do
+  curl -fsS -m 10 -H "Title: $title" -H "Priority: $pri" -H "Tags: $tag" -d "$body" "http://127.0.0.1:8083/$topic" >/dev/null && exit 0
+  sleep 10
+done

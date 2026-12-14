@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# add-client NAME  -> appends a token for a new computer to /srv/notes-sync/tokens and prints it ONCE (pipe into: notes-sync.py setup)
+set -e; n="${1:?name}"; grep -q "^$n:" /srv/notes-sync/tokens && { echo "already exists: $n" >&2; exit 1; }
+t=$(python3 -c "import secrets;print(secrets.token_urlsafe(32))"); echo "$n:$t" >> /srv/notes-sync/tokens; echo "$t"

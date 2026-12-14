@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Stream homelab ntfy alerts and show the relevant ones as desktop notifications (mako).
+
+Relevance rules:
+  priority 4-5 (high/urgent)  always popup, critical, even in a game
+  priority 3 (default)        popup; held while a game runs, shown as one digest afterwards
+  priority 1-2 (min/low)      history only, no popup
+  diun container Down/Up      Down held 90 s; a matching Up inside that time drops both (restart noise)
+  messages older than 24 h    history only (missed while the desktop was off)
+Everything that arrives is appended to ~/.local/state/lab-alerts/history.jsonl.
+The last seen message id is kept, so alerts sent while the desktop was off or offline are replayed.
+"""
+import json, queue, re, subprocess, threading, time, urllib.request, pathlib
+
+HOME = pathlib.Path.home()
+TOPIC = HOME.joinpath(".config/homelab/ntfy-topic").read_text().strip()
+BASES = ["http://100.64.0.1:8083", "http://192.168.1.10:8083"]  # tailscale first, LAN fallback
+STATE = HOME / ".local/state/lab-alerts"
+STATE.mkdir(parents=True, exist_ok=True)
+LAST_ID = STATE / "last-id"
+HISTORY = STATE / "history.jsonl"
+MAX_AGE = 24 * 3600
+DOWN_HOLD = 90
+ICONS = {"warning": "dialog-warning", "rotating_light": "dialog-error", "red_circle": "dialog-error",
+         "green_circle": "emblem-ok-symbolic", "package": "software-update-available",
+         "white_check_mark": "emblem-ok-symbolic", "skull": "dialog-error"}
+
+inbox = queue.Queue()
+
+
+def gaming():
+    return subprocess.run("pgrep -x cs2 || pgrep -x gamescope || pgrep -f [A]ppId=730",
+                          shell=True, capture_output=True).returncode == 0
+
+
+def clean(text):
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text or "")  # markdown links -> label
+    text = re.sub(r"[*_`]{1,3}", "", text)
+    return re.sub(r"\n{2,}", "\n", text).strip()
+
+
+def tidy(m):
+    """Return (title, body, icon) in plain language."""
+    title, body = clean(m.get("title")), clean(m.get("message"))
+    upd = re.match(r"(?:[\w.-]+/)*([\w.-]+?)(?::[\w.-]+)? has been updated", title)
+    if upd:
+        title, body = f"Image update available: {upd.group(1)}", ""
+    icon = next((ICONS[t] for t in m.get("tags") or [] if t in ICONS), "network-server")
+    return title or "Homelab", body[:300], icon
+
+
+def popup(title, body, icon, urgent):
+    subprocess.run(["notify-send", "-a", "Homelab", "-u", "critical" if urgent else "normal",
+                    "-i", icon, title, body], check=False)
+
+
+def reader():
+    i = 0
+    while True:
+        url = f"{BASES[i % 2]}/{TOPIC}/json"
+        if LAST_ID.exists():
+            url += "?since=" + LAST_ID.read_text().strip()
+        try:
+            with urllib.request.urlopen(url, timeout=90) as r:  # ntfy sends keepalives every 45 s
+                for line in r:
+                    m = json.loads(line)
+                    if m.get("event") == "message":
+                        inbox.put(m)
+        except Exception:
+            i += 1
+            time.sleep(10)
+
+
+def diun_state(m):
+    t = m.get("title") or ""
+    s = re.match(r"diun (Down|Up) \[(.+)\]", t)
+    return (s.group(1), s.group(2)) if s else (None, None)
+
+
+def main():
+    threading.Thread(target=reader, daemon=True).start()
+    held = []        # priority-3 popups waiting for the game to end
+    pending = {}     # container -> (deadline, message) for diun Down
+    seen = set()
+    while True:
+        try:
+            m = inbox.get(timeout=5)
+        except queue.Empty:
+            m = None
+        now = time.time()
+        if m and m["id"] not in seen:
+            seen.add(m["id"])
+            LAST_ID.write_text(m["id"])
+            with HISTORY.open("a") as f:
+                f.write(json.dumps({k: m.get(k) for k in ("id", "time", "priority", "title", "message", "tags")}) + "\n")
+            prio = m.get("priority", 3)
+            kind, name = diun_state(m)
+            if now - m.get("time", now) > MAX_AGE or prio <= 2:
+                pass
+            elif kind == "Down":
+                pending[name] = (now + DOWN_HOLD, m)
+            elif kind == "Up" and name in pending:
+                del pending[name]            # restarted: nothing to report
+            elif prio >= 4 or not gaming():
+                popup(*tidy(m), prio >= 4)
+            else:
+                held.append(m)
+        for name, (deadline, dm) in list(pending.items()):  # Down never answered by Up
+            if now >= deadline:
+                del pending[name]
+                popup(*tidy(dm), dm.get("priority", 3) >= 4)
+        if held and not gaming():
+            if len(held) == 1:
+                popup(*tidy(held[0]), False)
+            else:
+                popup(f"{len(held)} homelab alerts while you played",
+                      "\n".join(tidy(h)[0] for h in held)[:400], "network-server", False)
+            held.clear()
+
+
+main()

@@ -1,0 +1,15 @@
+#cloud-config
+hostname: homenuc
+manage_etc_hosts: true
+timezone: Etc/UTC
+users:
+  - name: user
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: false
+    passwd: __HASH__
+    ssh_authorized_keys:
+      - ssh-ed25519 <YOUR_SSH_PUBLIC_KEY>
+ssh_pwauth: false
+disable_root: true

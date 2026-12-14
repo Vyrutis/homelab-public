@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Heartbeat: one line every 15 s with temps, load, memory and the busiest process, flushed to disk.
+# After a crash the last line shows the machine's state right before it died. Run by crash-trail.timer.
+D=/var/log/crash-trail; F=$D/trail.log; mkdir -p "$D"
+t=()
+for h in /sys/class/hwmon/hwmon*; do
+  n=$(<"$h/name")
+  case "$n" in
+    coretemp) m=0; for i in "$h"/temp*_input; do v=$(<"$i"); ((v>m)) && m=$v; done; t+=("cpu=$((m/1000))") ;;
+    nvme)     t+=("nvme=$(($(<"$h/temp1_input")/1000))") ;;
+    pch_*)    t+=("pch=$(($(<"$h/temp1_input")/1000))") ;;
+    acpitz)   t+=("acpi=$(($(<"$h/temp1_input")/1000))") ;;
+  esac
+done
+freq=$(awk '{s+=$1;n++} END{printf "%d", s/n/1000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null)
+read -r l1 l5 _ < /proc/loadavg
+avail=$(awk '/MemAvailable/{printf "%d",$2/1024}' /proc/meminfo)
+top=$(ps -eo comm=,pcpu= --sort=-pcpu | head -1 | awk '{print $1":"$2"%"}')
+printf '%s %s mhz=%s load=%s/%s memavail=%sM top=%s\n' "$(date +%FT%T)" "${t[*]}" "$freq" "$l1" "$l5" "$avail" "$top" >> "$F"
+if [ "$(stat -c %s "$F")" -gt 5000000 ]; then mv -f "$F" "$F.1"; [ -f "$F.1" ] && mv -f "$F.1" "$F.old"; fi
+sync -d "$F"

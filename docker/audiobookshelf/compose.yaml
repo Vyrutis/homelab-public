@@ -1,0 +1,14 @@
+services:
+  audiobookshelf:
+    image: ghcr.io/advplyr/audiobookshelf:latest
+    container_name: audiobookshelf
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:13378:80"
+    environment:
+      TZ: Etc/UTC
+    volumes:
+      - /data/media/audiobooks:/audiobooks
+      - /data/media/podcasts:/podcasts
+      - /srv/audiobookshelf/config:/config
+      - /srv/audiobookshelf/metadata:/metadata

@@ -1,0 +1,57 @@
+services:
+  authentik-postgresql:
+    image: postgres:16-alpine
+    container_name: authentik-postgresql
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_USER: authentik
+      POSTGRES_DB: authentik
+      POSTGRES_PASSWORD: ${PG_PASS}
+    volumes:
+      - /srv/authentik/postgres:/var/lib/postgresql/data
+    networks: [default]
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:2026.11.0
+    container_name: authentik-server
+    restart: unless-stopped
+    command: server
+    env_file: .env
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      AUTHENTIK_WEB__BASE_URL: https://auth.lab
+    ports:
+      - "127.0.0.1:9001:9000"
+    volumes:
+      - /srv/authentik/media:/media
+      - /srv/authentik/certs:/certs
+      - ./blueprints:/blueprints/custom:ro
+    depends_on: [authentik-postgresql]
+    networks: [default, sso]
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2026.11.0
+    container_name: authentik-worker
+    restart: unless-stopped
+    command: worker
+    env_file: .env
+    environment:
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgresql
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS}
+      AUTHENTIK_WEB__BASE_URL: https://auth.lab
+    volumes:
+      - /srv/authentik/media:/media
+      - /srv/authentik/certs:/certs
+      - ./blueprints:/blueprints/custom:ro
+    depends_on: [authentik-postgresql]
+    networks: [default, sso]
+
+networks:
+  sso:
+    external: true

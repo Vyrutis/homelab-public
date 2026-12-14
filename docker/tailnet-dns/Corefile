@@ -1,0 +1,18 @@
+# Answers *.lab with the NUC Tailscale IP for tailnet clients (Tailscale split DNS -> 100.64.0.1).
+# LAN clients keep asking Pi-hole on 192.168.1.10 and get 192.168.1.10.
+lab:53 {
+    bind 100.64.0.1
+    template IN A lab {
+        answer "{{ .Name }} 60 IN A 100.64.0.1"
+    }
+    template IN AAAA lab {
+        rcode NOERROR
+    }
+    errors
+}
+.:53 {
+    bind 100.64.0.1
+    forward . 192.168.1.10
+    cache 60
+    errors
+}

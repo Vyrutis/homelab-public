@@ -1,0 +1,20 @@
+services:
+  scrutiny:
+    image: ghcr.io/analogj/scrutiny:master-omnibus
+    container_name: scrutiny
+    restart: unless-stopped
+    cap_add: [SYS_RAWIO, SYS_ADMIN]
+    devices:
+      - /dev/nvme0:/dev/nvme0
+    ports:
+      - "127.0.0.1:8086:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /run/udev:/run/udev:ro
+      - /srv/scrutiny/config:/opt/scrutiny/config
+      - /srv/scrutiny/influxdb:/opt/scrutiny/influxdb
+    networks: [default, arr]
+networks:
+  arr:
+    external: true

@@ -1,0 +1,22 @@
+# Prepared 2026-12-12, NOT started (user: prepare only).
+# To start: uncomment EULA (accepts the Minecraft EULA), then: sudo docker compose up -d
+services:
+  minecraft:
+    image: itzg/minecraft-server:latest
+    container_name: minecraft
+    restart: unless-stopped
+    environment:
+      TYPE: PAPER
+      VERSION: LATEST
+      # EULA: "TRUE"
+      MEMORY: 4G
+      TZ: Etc/UTC
+      DIFFICULTY: normal
+      VIEW_DISTANCE: "10"
+      ENABLE_ROLLING_LOGS: "true"
+    ports:
+      - 25565:25565
+    volumes:
+      - /srv/minecraft/data:/data
+    stop_grace_period: 1m
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}

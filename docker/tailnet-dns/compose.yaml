@@ -1,0 +1,12 @@
+services:
+  tailnet-dns:
+    image: coredns/coredns:latest
+    container_name: tailnet-dns
+    restart: unless-stopped
+    network_mode: host
+    command: ["-conf", "/etc/coredns/Corefile"]
+    volumes:
+      - ./Corefile:/etc/coredns/Corefile:ro
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

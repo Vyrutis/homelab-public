@@ -1,0 +1,7 @@
+[Unit]
+Description=homenuc restic backup
+OnFailure=notify-failure@%n.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/homenuc-backup
+Nice=10

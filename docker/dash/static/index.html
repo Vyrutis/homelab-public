@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Homelab</title>
+<link rel="icon" href="icons/notes.png">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Homelab">
+<meta name="theme-color" content="#14161b">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="pages.css">
+<script src="shell.js"></script>
+<script src="charts.js"></script>
+</head><body data-page="home">
+<main>
+<section class="pg" id="sec-home" data-sec="home">
+  <header class="pagehead hhead">
+    <div><h1 id="hello">Hello</h1><div class="sub" id="today"></div></div>
+    <div class="launch">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Jump to an app or service" autocomplete="off" aria-label="Search apps and services">
+      <kbd>/</kbd>
+      <div class="res" id="res"></div>
+    </div>
+  </header>
+  <div class="hbar"><div class="strip" id="strip"><span class="sp sk" style="width:150px;height:34px"></span><span class="sp sk" style="width:170px;height:34px"></span><span class="sp sk" style="width:120px;height:34px"></span></div>
+  <div class="qa" id="qa"></div></div>
+  <div class="hcols" id="grid"></div>
+</section>
+<section class="pg" id="sec-monitoring" data-sec="monitoring">
+<div class="pagehead"><div><h1>Monitoring</h1><div class="sub">The NUC over time, and what is using it</div></div><div class="seg range" id="rng"><button data-h="1">1 h</button><button data-h="6">6 h</button><button data-h="24">24 h</button><button data-h="168">7 d</button></div></div>
+  <div class="cgrid" id="charts"></div>
+  <div class="cgrid3"><section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg> Top containers by CPU</h2><div id="tcpu"><div class="sk" style="height:120px"></div></div></section>
+  <section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="6.5" rx="2"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="2"/></svg> Top containers by memory</h2><div id="tmem"><div class="sk" style="height:120px"></div></div></section></div>
+  <section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg> Service history <span>last 40 checks, newest on the right</span></h2><div id="hist"><div class="sk" style="height:120px"></div></div></section>
+</section>
+<section class="pg" id="sec-storage" data-sec="storage">
+<div class="pagehead"><div><h1>Storage and backups</h1><div class="sub">Disks, drive health and the nightly backup</div></div></div>
+  <section class="card" id="bk"><h2><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg> Backup</h2><div id="bkb"><div class="sk" style="height:90px"></div></div></section>
+  <div class="cgrid"><section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg> Disk space</h2><div id="fs"><div class="sk" style="height:120px"></div></div></section>
+  <section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg> Drive health <span>SMART, from Scrutiny</span></h2><div id="sm"><div class="sk" style="height:120px"></div></div></section></div>
+</section>
+<section class="pg" id="sec-network" data-sec="network">
+<div class="pagehead"><div><h1>Network</h1><div class="sub">DNS, internet speed and the Tailscale network</div></div></div>
+  <div class="cgrid3"><section class="card" id="ph"><h2><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg> Pi-hole</h2><div id="phb"><div class="sk" style="height:90px"></div></div></section>
+  <section class="card" id="sp"><h2><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg> Internet speed</h2><div id="spb"><div class="sk" style="height:90px"></div></div></section>
+  <section class="card" id="ts"><h2><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg> Tailscale</h2><div id="tsb"><div class="sk" style="height:90px"></div></div></section></div>
+  <div class="cgrid"><section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg> Traffic in <span id="rxn"></span></h2><div id="rx"></div></section><section class="card"><h2><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg> Traffic out <span id="txn"></span></h2><div id="tx"></div></section></div>
+</section>
+<section class="pg" id="sec-cs2" data-sec="cs2">
+<header class="pagehead"><div><h1>CS2</h1><div class="sub">Live match, form and every game since the stats started</div></div></header>
+<div class="hero" id="hero"></div>
+<div class="tiles6" id="tiles"></div>
+<div class="split">
+  <section class="card"><h2>Recent form <span id="streak"></span></h2><div class="form" id="form"></div><h2 style="margin-top:22px">K/D per match</h2><svg class="chart" id="chart" viewBox="0 0 600 150" preserveAspectRatio="none"></svg></section>
+  <section class="card"><h2>Rounds</h2><div id="sides"></div><div class="stats" id="rstats"></div></section>
+</div>
+<div class="cs2cols"><section class="card"><h2>Maps</h2><div class="maps" id="maps"></div></section>
+<section class="card"><h2>Matches <span class="dim">tap one for the round-by-round</span></h2><div id="list"></div></section></div>
+</section>
+<section class="pg" id="sec-desktop" data-sec="desktop">
+<header class="pagehead"><div><h1>Desktop</h1><div class="sub">The gaming PC: wake it, shut it down, open a terminal</div></div></header>
+<div class="dcols"><div class="dleft"><div class="dhero">
+  <div class="big"><span class="dot" id="kdot"></span><span id="ktxt">Checking...</span></div>
+  <div class="dim" id="dsub">Gaming PC (CachyOS)</div>
+</div>
+<div class="acts">
+  <button class="act" id="bwake"><b>Wake up</b><span>Sends a Wake-on-LAN packet</span></button>
+  <button class="act danger" id="boff"><b>Shut down</b><span>Asks you to confirm first</span></button>
+  <button class="act" id="bterm"><b>Terminal</b><span>Opens a shell on the desktop right here</span></button>
+</div>
+</div><section class="card dact"><h2>Activity <span>this visit only</span></h2><div id="log"><div class="dim">Nothing yet.</div></div></section></div>
+<section class="card termcard" id="termcard" hidden><h2>Terminal <span><a id="tpop" target="_blank" rel="noopener">Pop out</a> <button type="button" class="edit" id="tclose">Close</button></span></h2><iframe id="tframe" title="Desktop terminal" allow="clipboard-read; clipboard-write"></iframe></section>
+</section>
+</main>
+<div class="sheet" id="sheet"><section class="card" id="sheetc"></section></div>
+<script src="home.js"></script>
+<script src="sec-monitoring.js"></script>
+<script src="sec-storage.js"></script>
+<script src="sec-network.js"></script>
+<script src="sec-desktop.js"></script>
+<script src="sec-cs2.js"></script>
+</body></html>

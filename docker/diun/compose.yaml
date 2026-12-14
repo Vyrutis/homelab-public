@@ -1,0 +1,19 @@
+services:
+  diun:
+    image: crazymax/diun:latest
+    container_name: diun
+    env_file: .env
+    restart: unless-stopped
+    command: serve
+    environment:
+      TZ: Etc/UTC
+      DIUN_WATCH_SCHEDULE: "0 6 * * *"
+      DIUN_WATCH_FIRSTCHECKNOTIF: "false"
+      DIUN_PROVIDERS_DOCKER: "true"
+      DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "true"
+      DIUN_NOTIF_NTFY_ENDPOINT: "http://host.docker.internal:8083"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /srv/diun:/data

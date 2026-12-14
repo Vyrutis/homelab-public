@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Power off this desktop from a remote (ssh) session. polkit refuses poweroff for
+# non-session callers, so ask the running Hyprland session to do it.
+# --check: only report whether poweroff would be allowed.
+set -uo pipefail
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+sig=$(ls "$XDG_RUNTIME_DIR/hypr/" 2>/dev/null | head -1)
+[ -n "$sig" ] || { echo "no Hyprland session found (not logged in?)" >&2; exit 1; }
+export HYPRLAND_INSTANCE_SIGNATURE=$sig
+blk=$(systemd-inhibit --list --no-legend --no-pager 2>/dev/null | awk '$0 ~ /shutdown/ && $NF=="block"' | sed 's/  */ /g')
+if [ -n "$blk" ]; then echo "poweroff blocked by a shutdown inhibitor: $(echo "$blk" | cut -c1-90)..." >&2; exit 2; fi
+[ "${1:-}" = "--check" ] && { echo "poweroff allowed"; exit 0; }
+hyprctl dispatch "hl.dsp.exec_cmd(\"systemctl poweroff\")"
+echo "poweroff requested"

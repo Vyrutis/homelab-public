@@ -1,0 +1,26 @@
+services:
+  speedtest-tracker:
+    image: lscr.io/linuxserver/speedtest-tracker:latest
+    container_name: speedtest-tracker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+      APP_TIMEZONE: Etc/UTC
+      DISPLAY_TIMEZONE: Etc/UTC
+      APP_URL: https://speed.lab
+      DB_CONNECTION: sqlite
+      SPEEDTEST_SCHEDULE: "30 3,9,15,21 * * *"
+      PRUNE_RESULTS_OLDER_THAN: "0"
+      ADMIN_NAME: user
+      ADMIN_EMAIL: admin@homelab.local
+    volumes:
+      - /srv/speedtest/config:/config
+    ports:
+      - 127.0.0.1:8088:80
+    networks: [default, arr]
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+networks:
+  arr: {external: true}

@@ -1,0 +1,31 @@
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - /srv/kuma:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Pi-hole so *.lab resolves (monitors use the same names as people do)
+    dns:
+      - 192.168.1.10
+    networks:
+      - default
+      - arr               # sonarr/radarr/prowlarr/qbittorrent/seerr/grafana/scrutiny/speedtest by container name
+      - pihole
+      - homepage_default  # homepage-dockerproxy (read-only, containers only) for container-state monitors
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  pihole:
+    name: pihole_default
+    external: true
+  arr:
+    external: true
+  homepage_default:
+    external: true

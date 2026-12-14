@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Writes /srv/dash/data/status.json for the dash (backup + Tailscale). Runs as root from dash-status.timer
+because the restic password file is root-only; the dash container only reads the JSON. Read-only toward restic."""
+import json, os, subprocess, time, datetime
+
+OUT = "/srv/dash/data/status.json"
+env = {}
+for line in open("/etc/homenuc-backup.env"):
+    line = line.strip()
+    if line and not line.startswith("#") and "=" in line:
+        k, v = line.split("=", 1); env[k.replace("export ", "").strip()] = v.strip().strip("'\"")
+repo = env.get("RESTIC_REPOSITORY", "/srv/backups/restic")
+
+
+def run(cmd, timeout=60, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw)
+
+
+def backup():
+    r = run(["restic", "-r", repo, "--password-file", "/etc/restic-password", "snapshots", "--json", "--tag", "homenuc"])
+    snaps = json.loads(r.stdout or "[]")
+    snaps.sort(key=lambda s: s["time"])
+    last = snaps[-1] if snaps else None
+    size = int(run(["du", "-sb", repo]).stdout.split()[0])
+    sh = run(["systemctl", "show", "homenuc-backup.service", "-p", "Result", "-p", "ActiveState"]).stdout
+    props = dict(l.split("=", 1) for l in sh.splitlines() if "=" in l)
+    t = None
+    if last:
+        t = datetime.datetime.fromisoformat(last["time"][:26] + "+00:00" if last["time"].endswith("Z") else last["time"]).timestamp()
+    return {"count": len(snaps), "last": t, "last_id": last["short_id"] if last else None, "repo_bytes": size,
+            "result": props.get("Result"), "running": props.get("ActiveState") in ("activating", "active"),
+            "recent": [s["time"][:16] for s in snaps[-10:]]}
+
+
+def tailscale():
+    r = run(["tailscale", "status", "--json"], timeout=10)
+    d = json.loads(r.stdout)
+    peers = []
+    for p in (d.get("Peer") or {}).values():
+        peers.append({"name": (p.get("HostName") or "")[:30], "os": p.get("OS"), "online": bool(p.get("Online")),
+                      "ip": (p.get("TailscaleIPs") or [""])[0]})
+    peers.sort(key=lambda p: (not p["online"], p["name"].lower()))
+    me = d.get("Self") or {}
+    return {"state": d.get("BackendState"), "me": me.get("HostName"), "ip": (me.get("TailscaleIPs") or [""])[0], "peers": peers}
+
+
+out = {"t": int(time.time())}
+for k, fn in (("backup", backup), ("tailscale", tailscale)):
+    try: out[k] = fn()
+    except Exception as e: out[k] = {"error": str(e)[:200]}
+tmp = OUT + ".tmp"
+with open(tmp, "w") as f: json.dump(out, f)
+os.chmod(tmp, 0o644); os.chown(tmp, 1000, 1000); os.replace(tmp, OUT)
