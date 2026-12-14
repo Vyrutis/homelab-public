@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Torrent: Desktop or NUC
+Exec=torrent-pick %u
+NoDisplay=true
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;

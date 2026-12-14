@@ -81,6 +81,7 @@ Each entry says what the service is in plain words, then what it does here.
 - **`notes.lab`** (container `notes-sync`): keeps one notepad identical on every computer. Each computer syncs at login, after each edit and every 5 minutes, and offline edits are merged instead of overwritten (append-only SQLite operation log behind a token API). A sticky-note page for the phone (`notes-web`) sits behind Authentik.
 - **`drop.lab`** (`docker/drop`, docs in `docs/drop.md`): a shared inbox. Send a file, text or link from the iPhone share sheet, and pick it up on the desktop, Windows PC or laptop; it is stored on the NUC.
 - **`lab` command and `lab-alerts` service**: a command-line shortcut to control the homelab from the desktop. High-priority alerts appear as normal desktop notifications.
+- **`torrent-pick`** (`host/desktop/torrent-pick`): the desktop's handler for magnet links and `.torrent` files. A menu asks whether to download on the desktop or on the NUC, and for the NUC which folder (audiobook, movie, TV, music, podcast, other). The NUC choice goes straight to qBittorrent over SSH.
 
 **Other**
 - **CS2 dashboard** (`cs2.lab`, repo `cs2-dash`): a companion for the game Counter-Strike 2. It shows the live match from the game's built-in data feed and keeps statistics from past demos in Grafana.

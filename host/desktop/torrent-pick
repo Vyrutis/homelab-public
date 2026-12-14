@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# torrent-pick <magnet-or-.torrent-file>: ask Desktop vs NUC (+ folder), then hand it over.
+# NUC = qBittorrent on homenuc via SSH (no SSO needed); category save paths are set per pick.
+set -u
+src="${1:-}"
+[ -z "$src" ] && { notify-send "torrent-pick" "Nothing to add"; exit 1; }
+NUC=user@192.168.1.10
+
+name="$src"
+case "$src" in
+  magnet:*) name=$(printf '%s' "$src" | grep -oP '(?<=[?&]dn=)[^&]+' | head -1 | python3 -c 'import sys,urllib.parse;print(urllib.parse.unquote_plus(sys.stdin.read().strip()))');;
+  *) name=$(basename "$src");;
+esac
+[ -z "$name" ] && name="magnet link"
+
+choice=$(printf '%s\n' \
+  "Desktop (KTorrent)" \
+  "NUC: Audiobook" "NUC: Movie" "NUC: TV show" "NUC: Music" "NUC: Podcast" "NUC: Other (unsorted)" \
+  | rofi -dmenu -i -p "Download" -mesg "${name:0:90}" -no-custom -l 7) || exit 0
+
+case "$choice" in
+  Desktop*) setsid -f ktorrent "$src" >/dev/null 2>&1; exit 0;;
+  *Audiobook) cat=audiobooks;  path=/data/media/audiobooks;;
+  *Movie)     cat=manual-movie; path=/data/media/movies;;
+  *TV*)       cat=manual-tv;    path=/data/media/tv;;
+  *Music)     cat=manual-music; path=/data/media/music;;
+  *Podcast)   cat=podcasts;    path=/data/media/podcasts;;
+  *Other*)    cat=manual;      path=/data/torrents/manual;;
+  *) exit 0;;
+esac
+
+if [[ "$src" == magnet:* ]]; then
+  kind=magnet; payload="$src"
+else
+  kind=file; payload=$(base64 -w0 "$src")
+fi
+
+# Runs on the NUC; password is read there, never leaves it. Script goes as base64 arg, payload on stdin.
+remote=$(cat <<'REMOTE'
+set -e
+P=$(head -1 ~/samba-password.txt)
+B=http://127.0.0.1:8085/api/v2
+J=$(mktemp); T=; trap 'rm -f "$J" "$T"' EXIT
+IN=$(cat)
+R="Referer: http://127.0.0.1:8085"
+curl -sf -c "$J" --data-urlencode username=user --data-urlencode "password=$P" -H "$R" $B/auth/login >/dev/null
+curl -s -b "$J" -H "$R" --data-urlencode "category=$CAT" --data-urlencode "savePath=$SP" $B/torrents/createCategory >/dev/null
+curl -s -b "$J" -H "$R" --data-urlencode "category=$CAT" --data-urlencode "savePath=$SP" $B/torrents/editCategory >/dev/null
+if [ "$KIND" = magnet ]; then
+  r=$(curl -s -b "$J" -H "$R" --data-urlencode "urls=$IN" -d "category=$CAT" --data-urlencode "savepath=$SP" $B/torrents/add)
+else
+  T=$(mktemp); printf '%s' "$IN" | base64 -d > "$T"
+  r=$(curl -s -b "$J" -H "$R" -F "torrents=@$T" -F "category=$CAT" -F "savepath=$SP" $B/torrents/add)
+fi
+echo "$r"
+REMOTE
+)
+rb=$(printf '%s' "$remote" | base64 -w0)
+out=$(printf '%s' "$payload" | ssh -o ConnectTimeout=6 -o BatchMode=yes "$NUC" \
+  "CAT='$cat' SP='$path' KIND='$kind' bash -c \"\$(echo $rb | base64 -d)\"" 2>&1)
+if echo "$out" | grep -q -E '^Ok|"success_count":[1-9]|"pending_count":[1-9]'; then
+  notify-send -a torrent-pick "Sent to NUC" "${name:0:70} -> ${path#/data/}"
+else
+  notify-send -u critical -a torrent-pick "NUC add failed" "${out:0:150}"
+  exit 1
+fi
