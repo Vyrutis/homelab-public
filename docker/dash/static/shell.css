@@ -14,7 +14,7 @@ a{color:inherit}
 #nav{position:fixed;top:0;left:0;bottom:0;width:var(--rail-w);z-index:4;display:flex;flex-direction:column;align-items:center;gap:var(--s4);padding:16px 8px;
   background:color-mix(in srgb,var(--bg2) 88%,transparent);border-right:1px solid var(--line)}
 #nav .brand{display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none}
-#nav .brand img{width:34px;height:34px}
+#nav .brand img{width:auto;height:44px}
 #nav .brand b{display:none}
 #nav .tabs{display:flex;flex-direction:column;gap:var(--s1);width:100%;margin-top:var(--s2)}
 #nav .tabs a,#nav .morebtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px;border-radius:14px;color:var(--dim);text-decoration:none;font-size:11px;font-weight:500;transition:background .15s,color .15s}
@@ -27,13 +27,13 @@ a{color:inherit}
 .morepop{display:none}
 svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
 .card>h2 svg.ic{width:17px;height:17px;margin-right:8px;color:var(--dim)}
-.card>h2{justify-content:flex-start;gap:0}.card>h2>:last-child:not(svg):not(:first-child){margin-left:auto}
+.card>h2{justify-content:flex-start;gap:0}.card>h2>:last-child:not(svg):not(:first-child){margin-left:auto}.card>h2>svg.chev{margin-left:auto}
 @media(max-width:720px){
   :root{--rail-w:0px;--nav-h:54px}
   body{padding-top:var(--nav-h)}
   main{padding-top:16px}
   #nav{top:0;bottom:auto;left:0;right:0;width:auto;height:var(--nav-h);flex-direction:row;padding:0 14px;gap:12px;background:var(--bg);border-right:0;border-bottom:1px solid var(--line)}
-  #nav .brand{flex-direction:row;gap:10px}#nav .brand b{display:inline;font-size:17px;letter-spacing:-.2px}#nav .brand img{width:28px;height:28px}
+  #nav .brand{flex-direction:row;gap:10px}#nav .brand b{display:inline;font-size:17px;letter-spacing:-.2px}#nav .brand img{width:auto;height:34px}
   /* a backdrop-filter on #nav would make it the containing block of the fixed bottom tabs, so none here */
   #nav .tabs{position:fixed;left:0;right:0;bottom:0;margin:0;flex-direction:row;justify-content:space-around;gap:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));
     background:color-mix(in srgb,var(--bg2) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);z-index:5}
@@ -91,13 +91,12 @@ html{scroll-padding-top:calc(var(--nav-h) + 12px)}
 .tabs2 button{padding:6px 14px;font-size:13px;background:transparent;border-color:transparent;color:var(--dim)}
 .tabs2 button:hover{background:var(--hov);color:var(--tx)}
 .tabs2 button.on{background:var(--acc-soft);color:var(--tx);border-color:var(--acc-line)}
-.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:10px}
 .app{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 10px;border-radius:20px;text-decoration:none;border:1px solid transparent;transition:transform .16s,background .16s,border-color .16s}
-.app:hover,.app:focus-visible{background:var(--card2);border-color:var(--line);transform:translateY(-2px);outline:0}
-.app .ic{width:52px;height:52px;border-radius:16px;background:var(--card2);display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
-.app:hover .ic{background:var(--hov2)}
-.app img{width:60%;height:60%;object-fit:contain}
-.app span{font-size:12.5px;color:var(--dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app:hover,.app:focus-visible{background:var(--card2);transform:translateY(-2px);outline:0}
+.app .ic{width:76px;height:76px;display:flex;align-items:center;justify-content:center}
+.app img{width:100%;height:100%;object-fit:contain}
+.app span{font-size:15px;color:var(--dim);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app:hover span{color:var(--tx)}
 .empty{color:var(--dim);font-size:14px;padding:6px 2px}
 
@@ -203,13 +202,12 @@ main{gap:20px}
 @media(max-width:720px){.qa kbd{display:none}.qa button{flex:1 1 calc(50% - 8px);justify-content:center}}
 /* apps dock */
 .dock{display:flex;gap:6px;flex-wrap:wrap}
-.dock .app{width:88px}
+.dock .app{width:112px}
 .dock .app.more .ic{background:var(--acc-soft);border-color:var(--acc-line);color:var(--acc)}
 .dock .app.more{background:transparent;cursor:pointer;font:inherit;color:inherit}
 .dock .app.more svg.ic{width:24px;height:24px}
 .app{position:relative}
-.app.down .ic{border-color:var(--bad)}
-.app.down:after{content:"";position:absolute;top:10px;right:calc(50% - 32px);width:12px;height:12px;border-radius:50%;background:var(--bad);border:2px solid var(--card)}
+.app.down:after{content:"";position:absolute;top:10px;right:calc(50% - 46px);width:12px;height:12px;border-radius:50%;background:var(--bad);border:2px solid var(--card)}
 .drawer{position:fixed;inset:0;z-index:7;background:var(--scrim);backdrop-filter:blur(6px);display:none;align-items:flex-start;justify-content:center;padding:6vh 14px 14px;overflow:auto}
 .drawer.on{display:flex}
 .drawer .card{width:min(860px,100%);animation:in .18s ease}

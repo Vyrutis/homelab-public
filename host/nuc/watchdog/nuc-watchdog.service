@@ -1,0 +1,9 @@
+[Unit]
+Description=nuc-watchdog
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nuc-watchdog
+TimeoutStartSec=100
+Nice=5

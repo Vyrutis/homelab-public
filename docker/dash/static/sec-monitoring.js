@@ -29,5 +29,8 @@ async function svc(){
   rows.sort((a, b) => (a.status === 1) - (b.status === 1) || a.display.localeCompare(b.display));
   $('hist').innerHTML = rows.map(m => `<div class="meterrow" style="grid-template-columns:minmax(110px,190px) 1fr auto"><span class="nm">${esc(m.display)}</span><div class="beats">${m.beats.map(b => `<i class="${b === 1 ? 'ok' : b === 0 ? 'bad' : ''}"></i>`).join('')}</div><span class="v">${m.uptime != null ? (m.uptime * 100).toFixed(1) + '%' : '-'}</span></div>`).join('') || '<p class="empty">No history yet.</p>';
 }
+{ const h = $('histh'), x = $('histx'), set = o => { x.classList.toggle('open', o); h.setAttribute('aria-expanded', String(o)); localStorage.setItem('dash.histopen', o ? '1' : '0'); if (window.FX) FX.tick(); };
+  h.onclick = () => set(!x.classList.contains('open')); h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.click(); } };
+  set(localStorage.getItem('dash.histopen') === '1'); }
 D.poll(hist, 60000, 'monitoring'); D.poll(topc, 30000, 'monitoring'); D.poll(svc, 30000, 'monitoring');
 })();

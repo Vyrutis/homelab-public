@@ -1,0 +1,8 @@
+[Unit]
+Description=Claude weekly update review (applies nothing)
+[Timer]
+OnCalendar=Sun *-*-* 10:00:00
+Persistent=true
+RandomizedDelaySec=120
+[Install]
+WantedBy=timers.target

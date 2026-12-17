@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""nuc-critical-watch: follows the kernel log and sends an ntfy alert for critical hardware/kernel errors:
+out-of-memory kills, disk/NVMe/filesystem errors, machine checks, CPU thermal throttling, kernel panics/oops/lockups,
+NIC hangs. One alert per category per 30 min (later hits are counted in the next alert). Runs as a service."""
+import json, re, subprocess, time, urllib.request
+
+TOPIC = open("/home/user/docker/ntfy/topic.txt").read().strip()
+COOLDOWN = 30 * 60
+# category: (regex, plain-language title, priority, tag)
+RULES = {
+    "oom":     (r"Out of memory: Killed process|oom-kill:|Memory cgroup out of memory", "Out of memory: a program was killed", "high", "boom"),
+    "io":      (r"blk_update_request: I/O error|Buffer I/O error|ata\d+\.\d+: (failed command|exception)|ata\d+: hard resetting link|nvme\d+.*(timeout|controller is down|I/O Error|resetting controller)", "Disk error", "urgent", "rotating_light"),
+    "fs":      (r"EXT4-fs.*error|Remounting filesystem read-only|XFS.*(corruption|Metadata)|BTRFS error", "Filesystem error", "urgent", "rotating_light"),
+    "mce":     (r"mce: \[Hardware Error\]|Machine check|Hardware Error", "Hardware error (CPU/RAM)", "urgent", "rotating_light"),
+    "thermal": (r"(Core|Package) temperature (above|is above) threshold|throttled", "CPU overheating (throttled)", "high", "fire"),
+    "panic":   (r"Kernel panic|BUG: |Oops: |general protection fault|soft lockup|hard LOCKUP|blocked for more than \d+ seconds", "Kernel problem (freeze or crash)", "urgent", "rotating_light"),
+    "nic":     (r"e1000e.*(Hardware Unit Hang|Reset adapter)|NETDEV WATCHDOG", "Network card problem", "high", "warning"),
+}
+COMPILED = {k: (re.compile(v[0]), *v[1:]) for k, v in RULES.items()}
+last_sent, pending = {}, {}
+
+
+def send(title, body, prio, tag):
+    try:
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:8083/{TOPIC}", data=body.encode(),
+                               headers={"Title": title, "Priority": prio, "Tags": tag}), timeout=10).read()
+    except Exception as e:
+        print("ntfy failed:", e, flush=True)
+
+
+def main():
+    p = subprocess.Popen(["journalctl", "-k", "-f", "-n0", "-o", "json", "--no-pager"], stdout=subprocess.PIPE, text=True)
+    for raw in p.stdout:
+        try:
+            msg = json.loads(raw).get("MESSAGE", "")
+        except ValueError:
+            continue
+        if not isinstance(msg, str):
+            continue
+        for key, (rx, title, prio, tag) in COMPILED.items():
+            if not rx.search(msg):
+                continue
+            now = time.time()
+            if now - last_sent.get(key, 0) < COOLDOWN:
+                pending[key] = pending.get(key, 0) + 1
+                break
+            extra = f"\n\n(+{pending.pop(key)} similar lines since the last alert)" if pending.get(key) else ""
+            last_sent[key] = now
+            print(f"ALERT {key}: {msg[:160]}", flush=True)
+            send(title, f"Kernel reported a problem.\n\nLog line: {msg[:300]}{extra}\nMore: journalctl -k -b", prio, tag)
+            break
+    raise SystemExit("journalctl ended")  # systemd restarts us
+
+
+main()

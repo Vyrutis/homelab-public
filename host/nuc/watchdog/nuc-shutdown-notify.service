@@ -1,0 +1,15 @@
+[Unit]
+Description=Tell ntfy when the server shuts down or reboots
+# Stopped before docker (reverse start order), so the ntfy container still answers.
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/local/bin/nuc-shutdown-notify
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

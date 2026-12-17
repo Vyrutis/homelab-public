@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# claude-lab-check: end-to-end health check for claude.lab (timer: every 5 min), ntfy on state change only.
+# Checks the whole chain as an unauthenticated client (no secrets needed):
+#   services -> helper API -> nginx -> Authentik outpost, and the rule that only page navigations may start a
+#   sign-in (background requests must get 401, otherwise the sign-in loops; that locked us out on 2026-12-15).
+# Usage: claude-lab-check [--deep] [--quiet]   --deep also loads the live page in headless Chrome (JS errors).
+set -u
+deep=0; quiet=0
+for a in "$@"; do case $a in --deep) deep=1;; --quiet) quiet=1;; esac; done
+state=/var/lib/claude-lab-check/state
+mkdir -p "${state%/*}" 2>/dev/null
+R=(--resolve claude.lab:443:127.0.0.1 -k -s -m 10 -o /dev/null)
+fails=()
+fail(){ fails+=("$1"); }
+code(){ curl "${R[@]}" -w '%{http_code}' "$@" 2>/dev/null; }
+
+for u in claude-projects claude-term; do
+  systemctl is-active --quiet "$u" || fail "service $u is not running"
+done
+body=$(curl -s -m 10 http://127.0.0.1:8199/api/projects)
+python3 -c 'import json,sys; assert json.loads(sys.argv[1])["projects"]' "$body" 2>/dev/null || fail "helper /api/projects (127.0.0.1:8199) is not returning projects"
+[ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://127.0.0.1:7682/t/)" = 200 ] || fail "ttyd (127.0.0.1:7682) not answering"
+
+# nginx + outpost, as an unauthenticated client
+c=$(code -H 'Sec-Fetch-Mode: navigate' https://claude.lab/)
+[ "$c" = 302 ] || fail "page navigation without session gave $c, expected 302 to sign-in (nginx/outpost down?)"
+loc=$(curl "${R[@]}" -w '%{redirect_url}' -H 'Sec-Fetch-Mode: navigate' https://claude.lab/ 2>/dev/null)
+case $loc in https://claude.lab/outpost.goauthentik.io/start*) ;; *) fail "sign-in redirect points to '$loc'";; esac
+for p in /api/projects /t/token /t/ws; do
+  c=$(code -H 'Sec-Fetch-Mode: cors' "https://claude.lab$p")
+  [ "$c" = 401 ] || fail "background request $p gave $c, expected 401 (a redirect here causes a sign-in loop)"
+done
+# the sign-in itself must reach Authentik
+c=$(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve claude.lab:443:127.0.0.1 -k "https://claude.lab/outpost.goauthentik.io/start?rd=https://claude.lab/")
+[ "$c" = 302 ] || fail "outpost /start gave $c"
+
+# live files match the repo, page still has the expiry guard
+repo=/home/user/Projects/homelab
+cmp -s /home/user/.local/share/claude-projects/index.html "$repo/host/nuc/claude-term/index.html" || fail "live index.html differs from repo copy"
+cmp -s /home/user/docker/nginx/conf.d/claude.conf "$repo/docker/nginx/conf.d/claude.conf" || fail "live claude.conf differs from repo copy"
+grep -q 'function expired' /home/user/.local/share/claude-projects/index.html || fail "page lost its session-expiry guard"
+grep -q 'claude_nonav' /home/user/docker/nginx/conf.d/claude.conf || fail "nginx lost the claude_nonav rule"
+
+if [ $deep = 1 ]; then
+  # Render the live page in headless Chrome against the live helper API and require: no script error,
+  # sidebar filled, project cards (landing) present. A JS syntax error left claude.lab blank on 2026-12-15.
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"; [ -n "${spid:-}" ] && kill "$spid" 2>/dev/null' EXIT
+  python3 - "$tmp" <<'PY'
+import re,sys,urllib.request
+s=urllib.request.urlopen('http://127.0.0.1:8199/').read().decode()
+s=s.replace('<script>','<script>window.onerror=(m,u,l,c)=>{document.title="ERR "+m+" @"+l};</script><script>',1)
+s=s.replace('load();(function lt()','setTimeout(()=>{document.title="PROBE side="+$("#side").innerHTML.length+" cards="+document.querySelectorAll(".card").length},2500);load();(function lt()')
+open(sys.argv[1]+'/page.html','w').write(s)
+PY
+  cat > "$tmp/srv.py" <<PY
+import http.server,urllib.request
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s):
+        if s.path.startswith('/api/'):
+            b=urllib.request.urlopen('http://127.0.0.1:8199'+s.path).read(); t='application/json'
+        else: b=open('$tmp/page.html','rb').read(); t='text/html'
+        s.send_response(200); s.send_header('Content-Type',t); s.end_headers(); s.wfile.write(b)
+    def log_message(s,*a): pass
+http.server.HTTPServer(('127.0.0.1',8766),H).serve_forever()
+PY
+  python3 "$tmp/srv.py" & spid=$!; sleep 1
+  title=$(docker run --rm --network host zenika/alpine-chrome --no-sandbox --window-size=1400,900 \
+        --virtual-time-budget=8000 --dump-dom http://127.0.0.1:8766/ 2>/dev/null | grep -o '<title>[^<]*</title>')
+  case $title in
+    *PROBE*) side=${title#*side=}; side=${side%% *}; cards=${title#*cards=}; cards=${cards%%<*}
+             [ "${side:-0}" -gt 100 ] 2>/dev/null || fail "page rendered but the sidebar is empty"
+             [ "${cards:-0}" -ge 1 ] 2>/dev/null || fail "page rendered but shows no project cards";;
+    *ERR*)   fail "page script error: ${title#<title>}";;
+    *)       fail "page script did not run in headless Chrome (blank page)";;
+  esac
+fi
+
+if [ ${#fails[@]} -eq 0 ]; then now=ok; else now=fail; fi
+prev=$(cat "$state" 2>/dev/null || echo ok)
+echo "$now" > "$state" 2>/dev/null
+if [ $now = fail ]; then
+  [ $quiet = 1 ] || printf 'FAIL: %s\n' "${fails[@]}"
+  if [ "$prev" != fail ]; then
+    topic=$(cat /home/user/docker/ntfy/topic.txt)
+    curl -s -m 15 -o /dev/null -H "Title: claude.lab is broken" -H "Priority: high" -H "Tags: warning" \
+      -d "$(printf '%s\n' "${fails[@]}")" "http://127.0.0.1:8083/$topic"
+  fi
+  exit 1
+fi
+[ $quiet = 1 ] || echo "OK: claude.lab chain healthy"
+if [ "$prev" = fail ]; then
+  topic=$(cat /home/user/docker/ntfy/topic.txt)
+  curl -s -m 15 -o /dev/null -H "Title: claude.lab is back" -H "Tags: white_check_mark" -d "All checks pass again." "http://127.0.0.1:8083/$topic"
+fi

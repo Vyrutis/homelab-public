@@ -89,3 +89,8 @@ button,.act,.sp,.app,.btn,.dname{-webkit-tap-highlight-color:transparent}
 
 /* phone: no room in the top bar for the speaker */
 @media(max-width:720px){.sndbtn{display:none}}
+
+/*fx-base: quick press feedback*/
+button,input,select,textarea,summary,[role=button]{transition:background-color .12s cubic-bezier(.215,.61,.355,1),color .12s cubic-bezier(.215,.61,.355,1),border-color .12s cubic-bezier(.215,.61,.355,1),box-shadow .12s,opacity .12s,transform .12s cubic-bezier(.215,.61,.355,1);-webkit-tap-highlight-color:transparent}
+button:active,.btn:active,[role=button]:active,summary:active{transform:scale(.95);transition-duration:.05s}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}

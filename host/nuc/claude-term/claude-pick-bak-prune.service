@@ -1,0 +1,7 @@
+[Unit]
+Description=Delete claude.lab per-pick backups older than 24 h
+
+[Service]
+Type=oneshot
+User=user
+ExecStart=/usr/local/bin/claude-pick-bak prune

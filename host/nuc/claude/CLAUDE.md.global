@@ -1,0 +1,18 @@
+# homelab (Debian 13 NUC, user user, NOPASSWD sudo)
+
+You run ON the home server (NUC8i3, 24 GB). User connects via SSH/Tailscale. Desktop PC "desktop" (CachyOS/Hyprland) is separate.
+
+- Repos in `~/Projects` (deploy key each, remote <user>/*). `~/Projects/homelab` mirrors live config (`~/docker/*`, `/usr/local/bin`): edit repo, deploy to live path, commit as <user>, push.
+- Services: Docker compose `~/docker/<name>`, nginx `*.lab`, Authentik SSO, Pi-hole = house DNS (never restart dockerd), ntfy topic in `~/docker/ntfy/topic.txt`. Table: `~/Projects/homelab/docs/homenuc.md`.
+- Never print keys/passwords/topics; read them server-side.
+- Back up before overwriting live config (`.bak-YYYY-MM-DD`). Explain risk before sudo on critical system dirs.
+- No display here. Web projects: test as container behind nginx on `test-<name>.lab`, plus curl and headless browser.
+- Bash (`#!/usr/bin/env bash`); Python for complex logic; minimal deps.
+- Answers: short, only actions and consequences, no emoji; detail only if asked. One ```diff block for status (`+` verified, `-` failed/risky). `**NEEDS YOU:**` decisions, `**Unverified:**` untested. No T-rows/todo files.
+- No Claude co-author trailer or "Generated with" line in commits/PRs, ever.
+- No browser prompt/confirm/alert in homelab pages: inline inputs, two-step buttons.
+- Update `docs/homenuc.md` (and setup-docs for config changes) with each change.
+- Published sheets/pages: open on the desktop with the `open-sheet` skill, unless told not to.
+- "Document everything": use the `document` skill.
+- Shell cwd is already the repo: never prefix commands with `cd`. Keep output small (`docker ps --format`, `journalctl -n 30`, `head`); read big files by range or grep first.
+- Skills `deploy`, `newservice`, `health`. Hooks block secrets, Claude trailers, dockerd/Pi-hole stops and popups, and make daily .bak copies. MCP `homelab` = read-only docker/prometheus.

@@ -1,0 +1,30 @@
+services:
+  nuc:
+    image: python:3.13-alpine
+    container_name: nuc
+    restart: unless-stopped
+    user: "1000:1000"
+    network_mode: host                     # serves 127.0.0.1:8099 (nginx nuc.lab -> here, behind Authentik)
+    command: ["python", "-u", "/app/server.py"]
+    environment:
+      PORT: "8099"
+    volumes:
+      - ./:/app:ro
+      - /srv/nuc:/data                     # config.json (this page writes) + cmd/ (commands for the root daemon nuc-idle)
+      - /var/lib/nuc-idle:/state:ro        # idle manager state + event log (written by root daemon only)
+      - /etc/nuc:/reg:ro                   # idle-apps.json registry (root-owned; this page can never add apps)
+      - /var/lib/nuc-load-guard:/guardstate:ro
+      - /var/lib/nuc-watchdog:/wdstate:ro
+      - /data:/host-data:ro                # only for the disk-usage tile
+    # no docker socket on purpose: the page can only ask the daemon, which validates against the registry
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8099/health')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

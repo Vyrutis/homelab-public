@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Install: cp host/nuc/claude-term/tests/pre-commit .git/hooks/pre-commit
+# Runs the claude.lab regression tests when its page or server is part of the commit.
+git diff --cached --name-only | grep -qE '^host/nuc/claude-term/(index\.html|server\.py|tests/)' || exit 0
+echo "claude.lab files changed: running regression tests..."
+root=$(git rev-parse --show-toplevel)
+"$root/host/nuc/claude-term/tests/run" | grep -v '^PASS' ; exit ${PIPESTATUS[0]}

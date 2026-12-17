@@ -151,6 +151,7 @@ entries:
     attrs:
       name: Claude (NUC)
       provider: !KeyOf claude-provider
+      meta_icon: https://claude.lab/icon-192.png
   - model: authentik_policies.policybinding
     identifiers:
       target: !KeyOf claude-app

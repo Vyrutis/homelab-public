@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# claude-weekly-updates: Sunday review of container image updates. Applies NOTHING.
+# Facts: diun's notifications are ntfy-only, so list running images + their created age, plus the autoupdate log tail.
+# One Haiku call (no tools) turns that into "what is safe / what to read first". Pushes to ntfy. Topic read from file.
+set -u
+dry=0; [[ "${1:-}" == "--dry" ]] && dry=1
+facts=$(mktemp); trap 'rm -f "$facts"' EXIT
+{
+  echo "Running images (name image created):"
+  docker ps --format '{{.Names}} {{.Image}}' | while read -r n i; do
+    echo "$n $i $(docker image inspect "$i" --format '{{.Created}}' 2>/dev/null | cut -c1-10)"
+  done
+} > "$facts"
+if (( dry )); then cat "$facts"; exit 0; fi
+msg=$(timeout 150 /home/user/.local/bin/claude -p --model haiku --tools "" --no-session-persistence --max-budget-usd 0.3 \
+  "Facts about a home server's containers are on stdin. List the 5 images most overdue (oldest created date) and which are risky to update blindly (databases, auth, DNS, reverse proxy). Plain words, max 10 short lines, no markdown, no emoji. Say nothing will be changed automatically." < "$facts" 2>/dev/null)
+[[ -n "$msg" ]] || { echo "claude call returned nothing" >&2; exit 1; }
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+curl -fsS -m 15 -H "Title: Weekly update review" -H "Tags: package" -d "$msg" "http://127.0.0.1:8083/$topic" >/dev/null

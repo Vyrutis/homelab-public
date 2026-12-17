@@ -3,4 +3,3 @@
 topic.txt
 *.key
 *.pem
-__pycache__/

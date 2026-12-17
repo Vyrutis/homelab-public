@@ -1,0 +1,8 @@
+[Unit]
+Description=Claude weekly update review (applies nothing)
+[Service]
+Type=oneshot
+User=user
+Environment=HOME=/home/user
+ExecStart=/usr/local/bin/claude-weekly-updates
+TimeoutStartSec=300

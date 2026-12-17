@@ -8,6 +8,9 @@ lab:53 {
     template IN AAAA lab {
         rcode NOERROR
     }
+    template IN HTTPS lab {
+        rcode NOERROR
+    }
     errors
 }
 .:53 {

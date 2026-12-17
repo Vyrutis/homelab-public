@@ -1,0 +1,16 @@
+[Unit]
+Description=nuc-idle: sleep rarely used web apps, wake them on demand
+After=docker.service
+OnFailure=notify-failure@%n.service
+
+[Service]
+ExecStart=/usr/local/bin/nuc-idle
+# stopping the manager (including a restart) always wakes everything it holds asleep
+ExecStopPost=/usr/local/bin/nuc-idle wake-all
+TimeoutStopSec=240
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

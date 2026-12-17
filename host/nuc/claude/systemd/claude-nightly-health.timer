@@ -1,0 +1,8 @@
+[Unit]
+Description=Claude nightly health check (Haiku explains problems only)
+[Timer]
+OnCalendar=*-*-* 07:30:00
+Persistent=true
+RandomizedDelaySec=120
+[Install]
+WantedBy=timers.target

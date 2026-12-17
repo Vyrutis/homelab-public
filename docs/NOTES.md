@@ -1,13 +1,13 @@
 # homelab notes and to-do (keep this file current)
 
 Server: Intel NUC8i3BEK2, Debian 13, hostname homelab, LAN 192.168.1.10, Tailscale 100.64.0.1 (name `homenuc`).
-Repo: github.com/<user>/homelab. Full details: docs/homenuc.md and host/README.md in the repo. This file: `~/NOTES.md` on the NUC and `docs/NOTES.md` in the repo.
+Repo (private): github.com/<user>/homelab. Full details: docs/homenuc.md and host/README.md in the repo. This file: `~/NOTES.md` on the NUC and `docs/NOTES.md` in the repo.
 Updated 2026-12-12 evening.
 
 ## Start from a new machine (laptop)
 1. SSH is key-only. Add the laptop's public key to `~/.ssh/authorized_keys` on the NUC (from a machine that already has access), then `ssh user@192.168.1.10` (home) or `ssh user@100.64.0.1` (Tailscale).
 2. Away from home: install Tailscale, log in to the same tailnet. The NUC advertises 192.168.1.0/24 and split DNS sends `*.lab` to the NUC.
-3. HTTPS names (`*.lab`): install and trust the local CA once. Download `http://192.168.1.10/lab-ca.crt` .
+3. HTTPS names (`*.lab`): install and trust the local CA once. Download `http://192.168.1.10/lab-ca.crt`.
 4. `gh repo clone <user>/homelab` for config. The live files are on the NUC (`~/docker/<service>`, `/srv/<service>`); the repo holds copies, refresh after changes.
 5. Names (also logs = Dozzle, disks = Scrutiny, auth = Authentik, portainer): home, grafana, pihole, jellyfin, immich, audiobooks, kuma, prometheus, jellyseerr/seerr, vaultwarden, ntfy, desktop, failai, sonarr, radarr, prowlarr, qbit (all `<name>.lab`). Samba: `smb://192.168.1.10/share` (shows as "Shhh.." on iPhone), user `user`.
 

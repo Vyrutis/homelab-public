@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Per-pick backups of the live claude.lab app files, so one applied design pick can be reversed.
+#   claude-pick-bak save <pick-id>      snapshot index.html, server.py, static/ before applying a pick
+#   claude-pick-bak commit <pick-id> <sha>  record the commit that applied the pick
+#   claude-pick-bak list                 show backups still kept
+#   claude-pick-bak restore <dir-name>   put a snapshot back live (restarts the helper)
+#   claude-pick-bak prune                delete snapshots older than 24 h (hourly timer)
+# Undo of a single pick: git revert <sha> in ~/Projects/homelab and redeploy; restore is the fallback
+# that also drops every change made after that pick.
+set -euo pipefail
+LIVE="${CLAUDE_PROJECTS_DATA:-/home/user/.local/share/claude-projects}"
+B="$LIVE/pick-backups"
+M="$B/manifest.tsv"
+mkdir -p "$B"
+case "${1:-}" in
+  save)
+    id="${2:?pick id}"; [[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "bad id" >&2; exit 1; }
+    d="$B/$(date +%Y%m%d-%H%M%S)-$id"; mkdir -p "$d"
+    cp -a "$LIVE/index.html" "$LIVE/server.py" "$d/"
+    [ -d "$LIVE/static" ] && cp -a "$LIVE/static" "$d/"
+    printf '%s\t%s\t%s\t-\n' "$(date -Is)" "$id" "$(basename "$d")" >> "$M"
+    echo "$d" ;;
+  commit)
+    id="${2:?pick id}"; sha="${3:?sha}"
+    printf '%s\t%s\tcommit\t%s\n' "$(date -Is)" "$id" "$sha" >> "$M" ;;
+  list)
+    find "$B" -mindepth 1 -maxdepth 1 -type d -printf '%TY-%Tm-%Td %TH:%TM  %f\n' | sort
+    [ -f "$M" ] && tail -n 40 "$M" || true ;;
+  restore)
+    n="${2:?dir name}"; d="$B/$n"; [ -d "$d" ] && [[ "$n" != */* ]] || { echo "no such backup" >&2; exit 1; }
+    "$0" save "before-restore" >/dev/null
+    cp -a "$d/index.html" "$d/server.py" "$LIVE/"
+    [ -d "$d/static" ] && cp -a "$d/static/." "$LIVE/static/"
+    sudo systemctl restart claude-projects
+    echo "restored $n" ;;
+  prune)
+    find "$B" -mindepth 1 -maxdepth 1 -type d -mmin +1440 -print0 | while IFS= read -r -d '' d; do
+      rm -r -- "$d"; printf '%s\tpruned\t%s\t-\n' "$(date -Is)" "$(basename "$d")" >> "$M"; done ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
+esac

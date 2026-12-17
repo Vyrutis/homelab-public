@@ -168,9 +168,42 @@ def kuma_groups():
     return safe(lambda: cached("kuma", 8, go))
 
 
+def docker_up(c):
+    """Docker's own verdict for one container: 1 = running and not unhealthy, 0 = not, None = unknown."""
+    if not c:
+        return None
+    st = str(c.get("Status", ""))
+    return 1 if c.get("State") == "running" and "unhealthy" not in st else 0
+
+
+def monitor_rows():
+    """Kuma monitors with status taken from Docker for container-backed ones (Kuma's own Docker check
+    broke the whole board when the socket proxy restarted). Kuma stays the source for HTTP checks,
+    history bars and uptime %; falls back to Kuma if Docker gives no answer for that container."""
+    groups = kuma_groups()
+    if groups is None:
+        return None
+    smap = cfg()["services"]
+    dock = containers()
+    out = []
+    for g in groups:
+        mons = []
+        for m in g["monitors"]:
+            m = dict(m)   # kuma_groups() is cached: never mutate it
+            cn = smap.get(m["name"], {}).get("container")
+            d = docker_up(dock.get(cn)) if (cn and dock) else None
+            m["kuma_status"] = m["status"]
+            if d is not None:
+                m["status"] = d
+                m["source"] = "docker"
+            mons.append(m)
+        out.append(dict(g, monitors=mons))
+    return out
+
+
 def services(show_hidden=False):
     """Kuma monitors + Docker state + dash overrides -> categories with rows."""
-    groups = kuma_groups()
+    groups = monitor_rows()
     if groups is None:
         return None
     conf = cfg()
@@ -276,7 +309,7 @@ def drop_recent():
 def summary():
     """One cheap call for the status strip and the top-bar dot."""
     out = {"services": None, "containers": None, "desktop": cached("desk", 10, desktop)}
-    groups = kuma_groups()
+    groups = monitor_rows()
     if groups is not None:
         mons = [m for g in groups for m in g["monitors"]]
         out["services"] = {"up": sum(1 for m in mons if m["status"] == 1), "total": len(mons),
@@ -344,13 +377,53 @@ def history(hours):
     return cached(f"hist{hours}", 60, go)
 
 
+def _one_stats(name):
+    """One container's CPU (percent of one core) and working-set memory, straight from Docker."""
+    d = fetch(f"{DOCKER_RO}/containers/{name}/stats?stream=false", timeout=8)
+    cpu, pre = d.get("cpu_stats", {}), d.get("precpu_stats", {})
+    dc = cpu.get("cpu_usage", {}).get("total_usage", 0) - pre.get("cpu_usage", {}).get("total_usage", 0)
+    ds = cpu.get("system_cpu_usage", 0) - pre.get("system_cpu_usage", 0)
+    ncpu = cpu.get("online_cpus") or len(cpu.get("cpu_usage", {}).get("percpu_usage") or []) or 1
+    pct = round(dc / ds * ncpu * 100, 1) if ds > 0 and dc >= 0 else 0.0
+    m = d.get("memory_stats", {})
+    st = m.get("stats", {})
+    mem = max(0, (m.get("usage") or 0) - (st.get("inactive_file") or st.get("total_inactive_file") or 0))
+    return {"name": name, "cpu": pct, "mem": mem}
+
+
 def top_containers():
+    """Top 8 by CPU and by memory, read from Docker (no cAdvisor/Prometheus needed)."""
     def go():
-        cpu = prom_vec('topk(8,sum by(name)(rate(container_cpu_usage_seconds_total{name!=""}[5m])))')
-        mem = prom_vec('topk(8,container_memory_working_set_bytes{name!=""})')
-        return {"cpu": [{"name": r["metric"]["name"], "v": round(float(r["value"][1]) * 100, 1)} for r in cpu],
-                "mem": [{"name": r["metric"]["name"], "v": float(r["value"][1])} for r in mem]}
-    return safe(lambda: cached("topc", 30, go))
+        from concurrent.futures import ThreadPoolExecutor
+        names = [n for n, c in containers().items() if c.get("State") == "running"]
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            rows = [r for r in ex.map(lambda n: safe(lambda: _one_stats(n)), names) if r]
+        return {"cpu": [{"name": r["name"], "v": r["cpu"]} for r in sorted(rows, key=lambda r: -r["cpu"])[:8]],
+                "mem": [{"name": r["name"], "v": r["mem"]} for r in sorted(rows, key=lambda r: -r["mem"])[:8]]}
+    # stale-while-revalidate: the page never waits ~5 s for 40 one-second samples
+    hit = _cache.get("topc")
+    now = time.time()
+    if hit and now - hit[0] < 30:
+        return hit[1]
+    def refresh():
+        try:
+            _cache["topc"] = (time.time(), go())
+        finally:
+            _top_busy.clear()
+    if not _top_busy.is_set():
+        _top_busy.set()
+        threading.Thread(target=refresh, daemon=True).start()
+    if hit:
+        return hit[1]
+    for _ in range(120):   # first ever call: wait up to 12 s
+        time.sleep(0.1)
+        h = _cache.get("topc")
+        if h:
+            return h[1]
+    return None
+
+
+_top_busy = threading.Event()
 
 
 def status_json():

@@ -26,13 +26,13 @@
   },
   {
    "name": "Notes",
-   "icon": "icons/notes.png",
+   "icon": "icons/notes-v2.png",
    "url": "https://notes.lab",
    "category": "Files and passwords"
   },
   {
    "name": "Drop",
-   "icon": "icons/drop.png",
+   "icon": "icons/drop-v2.png",
    "url": "https://drop.lab",
    "category": "Files and passwords"
   },

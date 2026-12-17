@@ -1,0 +1,6 @@
+[Unit]
+Description=End-to-end health check for claude.lab
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/claude-lab-check --quiet --deep

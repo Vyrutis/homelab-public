@@ -1,0 +1,8 @@
+[Unit]
+Description=Docs vs live server drift report
+[Service]
+Type=oneshot
+User=user
+Environment=HOME=/home/user
+ExecStart=/usr/local/bin/claude-doc-drift
+TimeoutStartSec=300

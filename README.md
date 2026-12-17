@@ -47,6 +47,7 @@ Each entry says what the service is in plain words, then what it does here.
 - **Sonarr / Radarr**: robots that look after a TV-show library (Sonarr) and a movie library (Radarr). They watch for new episodes and releases, then rename and file them neatly.
 - **Prowlarr**: one place that manages the list of sources Sonarr and Radarr search. Configure a source once and both apps use it (none are configured in this example).
 - **Bazarr** (`subs.lab`): finds subtitles (English and Lithuanian) for everything Sonarr and Radarr bring in, and keeps them in sync with the files.
+- **Paperless-ngx** (`docs.lab`): scanned letters and invoices, read for text so they can be searched. Own login (no Authentik) so the iPhone app Swift Paperless can use its API token. Postgres dump and files are in the nightly backup.
 - **Cleanuparr**: tidies the download queue. It removes downloads that are stuck or contain malware-like files and asks Sonarr/Radarr to search again.
 - **qBittorrent**: the download program that Sonarr and Radarr hand their jobs to. Finished files land on the media disk where Jellyfin can see them.
 - **Immich**: a private replacement for Google Photos. Phones back up pictures and videos to the NUC, and you can search them by face, place or what is in the photo.

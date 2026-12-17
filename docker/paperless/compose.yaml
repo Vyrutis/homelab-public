@@ -1,0 +1,49 @@
+# Paperless-ngx: documents.  https://docs.lab (own login, no Authentik, so the iPhone app works)
+services:
+  paperless-db:
+    image: postgres:17
+    container_name: paperless-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - /srv/paperless/pgdata:/var/lib/postgresql/data
+    networks: [default]
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  paperless-redis:
+    image: redis:8-alpine
+    container_name: paperless-redis
+    restart: unless-stopped
+    volumes:
+      - /srv/paperless/redis:/data
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  paperless:
+    image: ghcr.io/paperless-ngx/paperless-ngx:latest
+    container_name: paperless
+    restart: unless-stopped
+    depends_on: [paperless-db, paperless-redis]
+    ports:
+      - "127.0.0.1:8010:8000"
+    environment:
+      PAPERLESS_REDIS: redis://paperless-redis:6379
+      PAPERLESS_DBHOST: paperless-db
+      PAPERLESS_DBUSER: paperless
+      PAPERLESS_DBPASS: ${POSTGRES_PASSWORD}
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY}
+      PAPERLESS_ADMIN_USER: ${PAPERLESS_ADMIN_USER}
+      PAPERLESS_ADMIN_PASSWORD: ${PAPERLESS_ADMIN_PASSWORD}
+      PAPERLESS_URL: https://docs.lab
+      PAPERLESS_TIME_ZONE: Etc/UTC
+      PAPERLESS_OCR_LANGUAGE: eng+lit
+      PAPERLESS_OCR_LANGUAGES: lit
+      PAPERLESS_CONSUMER_POLLING: "30"
+      USERMAP_UID: "1000"
+      USERMAP_GID: "1000"
+    volumes:
+      - /srv/paperless/data:/usr/src/paperless/data
+      - /srv/paperless/media:/usr/src/paperless/media
+      - /srv/paperless/export:/usr/src/paperless/export
+      - /srv/paperless/consume:/usr/src/paperless/consume
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}

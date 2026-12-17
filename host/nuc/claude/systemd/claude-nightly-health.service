@@ -1,0 +1,8 @@
+[Unit]
+Description=Claude nightly health check (Haiku explains problems only)
+[Service]
+Type=oneshot
+User=user
+Environment=HOME=/home/user
+ExecStart=/usr/local/bin/claude-nightly-health
+TimeoutStartSec=300

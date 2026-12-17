@@ -1,0 +1,9 @@
+[Unit]
+Description=nuc-load-guard
+OnFailure=notify-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nuc-load-guard
+TimeoutStartSec=100
+Nice=5

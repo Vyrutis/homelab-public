@@ -1,0 +1,6 @@
+[Unit]
+Description=Send firing Prometheus alerts to ntfy in plain words
+[Service]
+Type=oneshot
+User=user
+ExecStart=/usr/local/bin/prom-alerts-ntfy

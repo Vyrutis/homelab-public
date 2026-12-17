@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""nuc-idle: puts rarely used web apps to sleep (docker stop) after N idle minutes and wakes them when you open them.
+
+How it knows an app is used: nginx mirrors every real request to http://127.0.0.1:8100/ping/<app> (see idle-*.inc).
+How it wakes: when the container is stopped nginx gets "connection refused" -> error_page -> /wake/<app>, which starts
+the container and answers with a self-refreshing "Waking up" page.
+Only containers listed in the root-owned registry /etc/nuc/idle-apps.json can ever be touched, and never PROTECTED ones.
+Settings (mode off|observe|live, per-app enabled + idle minutes) come from /srv/nuc/config.json via nucconf (validated).
+  off      = manager disabled, everything it holds is woken (kill switch)
+  observe  = decides and logs "would sleep", never stops anything
+  live     = really stops idle apps
+CLI: nuc-idle              run the daemon (systemd)
+     nuc-idle wake-all     start everything this manager holds asleep (also run by systemd on stop)
+     nuc-idle status       print state
+"""
+import json, os, re, stat, subprocess, sys, threading, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, "/usr/local/lib/nuc")
+import nucconf  # noqa: E402
+
+REGISTRY = os.environ.get("NUC_IDLE_REGISTRY", "/etc/nuc/idle-apps.json")
+OUT_DIR = os.environ.get("NUC_IDLE_OUT", nucconf.OUT_DIR)
+CMD_DIR = os.environ.get("NUC_IDLE_CMD", "/srv/nuc/cmd")
+MANAGED_LIST = os.environ.get("NUC_IDLE_MANAGED", "/var/lib/nuc-managed/idle.list")
+GUARD_LIST = "/var/lib/nuc-managed/load-guard.list"
+TOPIC_FILE = "/home/user/docker/ntfy/topic.txt"
+PORT = int(os.environ.get("NUC_IDLE_PORT", "8100"))
+TICK = 15
+# Never managed, whatever the registry says (belt and braces).
+PROTECTED = re.compile(r"^(pihole.*|nginx|authentik.*|tailnet-dns|tailscale.*|nuc.*|dash.*|ntfy|prometheus|uptime-kuma|grafana|"
+                       r"vaultwarden|immich.*|paperless.*|jellyfin|sonarr|radarr|prowlarr|qbittorrent|bazarr|seerr|flaresolverr|"
+                       r"cleanuparr|glances|node-exporter|backrest|changedetection|speedtest-tracker|scrutiny|cs2dash.*|notes-.*|drop)$")
+IGNORE_UA = re.compile(r"uptime-?kuma|healthcheck|prometheus|blackbox|curl/|python-urllib", re.I)
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,39}$")
+
+lock = threading.RLock()
+state = {"apps": {}, "held": []}   # apps: name -> {last_used, state, would_sleep}
+registry = {}
+DRY_DOCKER = os.environ.get("NUC_IDLE_FAKE_DOCKER")  # tests: path of a json file acting as docker
+
+
+# ---- docker access (the only verbs: inspect, start, stop) ---------------------------------------
+def docker(*args, timeout=60):
+    if DRY_DOCKER:
+        return fake_docker(*args)
+    try:
+        r = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except Exception as e:
+        return 99, str(e)
+
+
+def fake_docker(*args):
+    db = json.load(open(DRY_DOCKER))
+    verb, names = args[0], [a for a in args[1:] if not a.startswith("-") and not a.isdigit()]
+    if verb == "inspect":
+        n = names[-1]
+        return (0, db[n]) if n in db else (1, "no such container")
+    if verb in ("start", "stop", "unpause"):
+        for n in names:
+            db[n] = "exited" if verb == "stop" else "running"
+        json.dump(db, open(DRY_DOCKER, "w"))
+        return 0, ""
+    return 1, "bad verb"
+
+
+def container_state(name):
+    rc, out = docker("inspect", "-f", "{{.State.Status}}", name, timeout=15)
+    return out if rc == 0 else None
+
+
+def safe_container(name):
+    return isinstance(name, str) and NAME_RE.match(name) and not PROTECTED.match(name)
+
+
+def stop_container(name):
+    if not safe_container(name):
+        return 1, "refused"
+    return docker("stop", "-t", "10", name, timeout=60)
+
+
+def start_container(name):
+    if not safe_container(name):
+        return 1, "refused"
+    st = container_state(name)
+    if st == "paused":
+        return docker("unpause", name)
+    return docker("start", name)
+
+
+# ---- registry + config -------------------------------------------------------------------------
+def load_registry():
+    raw = nucconf.read_json_safe(REGISTRY) or {}
+    out = {}
+    for name, a in (raw.get("apps") or {}).items():
+        if not (isinstance(name, str) and NAME_RE.match(name) and isinstance(a, dict)):
+            continue
+        cs = [c for c in a.get("containers", []) if safe_container(c)]
+        if not cs or len(cs) != len(a.get("containers", [])):
+            nucconf.event("idle", f"registry entry {name} ignored (empty or protected container)", "warn")
+            continue
+        out[name] = {"title": re.sub(r"[^\w .()/-]", "", str(a.get("title", name)))[:40], "containers": cs,
+                     "ignore_paths": [p for p in a.get("ignore_paths", []) if isinstance(p, str)][:10],
+                     "default_idle_min": a.get("default_idle_min", 30)}
+    return out
+
+
+def app_cfg(cfg, name):
+    c = cfg["idle"]["apps"].get(name, {})
+    return c.get("enabled", False), c.get("idle_min", registry[name]["default_idle_min"] if isinstance(registry[name]["default_idle_min"], int) else 30)
+
+
+# ---- core actions ------------------------------------------------------------------------------
+def write_out():
+    """state.json for the web page + the list the watchdog must leave alone."""
+    with lock:
+        held = sorted(state["held"])
+        snap = {"updated": int(time.time()), "mode": state.get("mode", "observe"), "held": held, "apps": state["apps"]}
+    try:
+        os.makedirs(OUT_DIR, exist_ok=True)
+        tmp = OUT_DIR + "/state.json.tmp"
+        with open(tmp, "w") as f:
+            json.dump(snap, f)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, OUT_DIR + "/state.json")
+        os.makedirs(os.path.dirname(MANAGED_LIST), exist_ok=True)
+        names = [c for a in held for c in registry.get(a, {}).get("containers", [])]
+        with open(MANAGED_LIST, "w") as f:
+            f.write("\n".join(names) + ("\n" if names else ""))
+    except OSError as e:
+        print("write_out failed:", e, flush=True)
+
+
+def alert(title, msg):
+    try:
+        topic = open(TOPIC_FILE).read().strip()
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:8083/{topic}", data=msg.encode(),
+                               headers={"Title": title, "Priority": "high", "Tags": "warning"}), timeout=10).read()
+    except Exception as e:
+        print("ntfy failed:", e, flush=True)
+
+
+def sleep_app(name, reason):
+    with lock:
+        a = state["apps"][name]
+        a["state"] = "sleeping"          # stop in progress; a request meanwhile is answered once it is done
+        a["slept_at"] = int(time.time())
+        a.pop("wake_after_sleep", None)
+        if name not in state["held"]:
+            state["held"].append(name)
+    for c in registry[name]["containers"]:
+        rc, out = stop_container(c)
+        if rc != 0:
+            nucconf.event("idle", f"stop {c} failed: {out[:100]}", "error")
+    nucconf.event("idle", f"{name} put to sleep ({reason})")
+    with lock:
+        a["state"] = "asleep"
+        again = a.pop("wake_after_sleep", False)
+    write_out()
+    if again:
+        wake_app(name, "request during sleep")
+
+
+def wake_app(name, reason):
+    with lock:
+        a = state["apps"][name]
+        if a.get("state") == "waking":
+            return
+        a["state"] = "waking"
+        a["last_used"] = time.time()
+    ok = True
+    for c in registry[name]["containers"]:
+        rc, out = start_container(c)
+        if rc != 0:
+            ok = False
+            nucconf.event("idle", f"start {c} failed: {out[:100]}", "error")
+    deadline = time.time() + 60
+    while ok and time.time() < deadline:
+        if all(container_state(c) == "running" for c in registry[name]["containers"]):
+            break
+        time.sleep(1)
+    else:
+        ok = ok and all(container_state(c) == "running" for c in registry[name]["containers"])
+    with lock:
+        a["state"] = "awake" if ok else "failed"
+        a["last_used"] = a["woke_at"] = time.time()
+        a.pop("would_sleep", None)
+        if ok and name in state["held"]:
+            state["held"].remove(name)
+    if ok:
+        nucconf.event("idle", f"{name} woken ({reason}) in {int(time.time() - a.get('slept_at', time.time()))}s asleep")
+    else:
+        nucconf.event("idle", f"{name} FAILED to wake ({reason})", "error")
+        alert(f"{name} would not wake up", f"The idle manager could not start {name}. Check: docker ps -a, docker logs {registry[name]['containers'][0]}")
+    write_out()
+
+
+def wake_all(reason="wake-all"):
+    for name in list(state["held"]):
+        if name in registry:
+            wake_app(name, reason)
+
+
+# ---- periodic decision -------------------------------------------------------------------------
+def tick():
+    global registry
+    registry = load_registry()
+    cfg = nucconf.load_config()
+    mode = cfg["idle"]["mode"]
+    now = time.time()
+    guard_held = set()
+    try:
+        guard_held = {l.strip() for l in open(GUARD_LIST) if l.strip()}
+    except OSError:
+        pass
+    with lock:
+        state["mode"] = mode
+        for name in list(state["apps"]):
+            if name not in registry:
+                state["apps"].pop(name)
+                if name in state["held"]:
+                    state["held"].remove(name)
+        for name in registry:
+            state["apps"].setdefault(name, {"last_used": now, "state": "awake"})
+    for name, reg in registry.items():
+        a = state["apps"][name]
+        enabled, idle_min = app_cfg(cfg, name)
+        a["enabled"], a["idle_min"], a["title"] = enabled, idle_min, reg["title"]
+        sts = [container_state(c) for c in reg["containers"]]
+        a["containers"] = dict(zip(reg["containers"], sts))
+        running = all(s == "running" for s in sts)
+        held = name in state["held"]
+        if a.get("state") in ("waking", "sleeping"):
+            continue
+        if running and held:                       # someone started it by hand
+            with lock:
+                state["held"].remove(name)
+                a["state"], a["last_used"] = "awake", now
+        elif not running and not held and any(s in ("exited", "created") for s in sts) and a.get("state") != "asleep":
+            a["state"] = "stopped"                 # stopped by someone else; not ours, leave it alone
+        elif running:
+            a["state"] = "awake"
+        if held and (mode != "live" or not enabled):
+            wake_app(name, "manager off or app not enabled" if mode == "live" else f"mode={mode}")
+            continue
+        idle_for = now - a.get("last_used", now)
+        a["idle_for"] = int(idle_for)
+        if running and enabled and mode in ("observe", "live") and idle_for >= idle_min * 60:
+            if any(c in guard_held for c in reg["containers"]):
+                continue
+            if mode == "observe":
+                if not a.get("would_sleep"):
+                    a["would_sleep"] = int(now)
+                    nucconf.event("idle", f"[observe] {name} idle {int(idle_for // 60)} min: would sleep now")
+            else:
+                sleep_app(name, f"idle {int(idle_for // 60)} min")
+        elif a.get("would_sleep") and idle_for < idle_min * 60:
+            a.pop("would_sleep", None)
+    process_commands(cfg)
+    write_out()
+
+
+CMD_RE = re.compile(r"^\d+-[0-9a-f]{6}\.json$")
+
+
+def read_cmd(dfd, fn):
+    """Read one command file relative to the already-opened directory fd (no path re-resolution, no symlinks)."""
+    try:
+        fd = os.open(fn, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 2048:
+            return None
+        return json.loads(os.read(fd, 2048))
+    except (OSError, ValueError):
+        return None
+    finally:
+        os.close(fd)
+
+
+def process_commands(cfg):
+    # The page (uid 1000) owns CMD_DIR and could swap it for a symlink: open it once with O_NOFOLLOW and only ever use dir_fd.
+    try:
+        dfd = os.open(CMD_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return
+    try:
+        names = sorted(n for n in os.listdir(dfd) if CMD_RE.match(n))[:20]
+        for fn in names:
+            cmd = read_cmd(dfd, fn)
+            try:
+                os.unlink(fn, dir_fd=dfd)
+            except OSError:
+                pass
+            try:
+                run_command(cfg, cmd)
+            except Exception as e:  # one bad command must not drop the rest
+                nucconf.event("idle", f"command failed: {e!r}"[:150], "warn")
+    except OSError:
+        pass
+    finally:
+        os.close(dfd)
+
+
+def run_command(cfg, cmd):
+    ts = cmd.get("ts") if isinstance(cmd, dict) else None
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool) or not (0 < time.time() - ts <= 600 or -5 < time.time() - ts <= 0):
+        return
+    what, app = cmd.get("cmd"), cmd.get("app")
+    if what == "wake_all":
+        threading.Thread(target=wake_all, args=("page: wake all",), daemon=True).start()
+    elif what in ("wake", "sleep") and isinstance(app, str) and app in registry:
+        if what == "wake":
+            threading.Thread(target=wake_app, args=(app, "page: wake now"), daemon=True).start()
+        elif cfg["idle"]["mode"] == "live" and state["apps"][app].get("state") == "awake":
+            sleep_app(app, "page: sleep now")
+        else:
+            nucconf.event("idle", f"sleep-now for {app} ignored (mode is {cfg['idle']['mode']})", "warn")
+    elif what == "test_notify":
+        alert("Test from nuc.lab", "This is a test notification sent from the NUC settings page.")
+        nucconf.event("idle", "test notification sent")
+
+
+# ---- HTTP: /ping (activity), /wake (page) -----------------------------------------------------
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="3"><title>Waking up</title>
+<style>body{{font:16px system-ui;background:#14161b;color:#e8e8ea;display:grid;place-items:center;height:100vh;margin:0}}
+.b{{text-align:center}}.s{{width:34px;height:34px;border:4px solid #444;border-top-color:#8ab4ff;border-radius:50%;margin:0 auto 16px;animation:r 1s linear infinite}}
+@keyframes r{{to{{transform:rotate(360deg)}}}}small{{color:#8a8d94}}</style></head><body><div class="b"><div class="s"></div>
+<div>Waking up <b>{title}</b>...</div><small>It was asleep to save power. This page reloads by itself.</small></div></body></html>"""
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = "nuc-idle"
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body=b"", ctype="text/plain", extra=()):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    do_HEAD = do_POST = lambda self: self.do_GET()
+
+    def do_GET(self):
+        m = re.match(r"^/(ping|wake)/([a-z0-9_.-]{1,40})$", self.path.split("?")[0])
+        if self.path == "/health":
+            return self.reply(200, b"ok")
+        if not m or m.group(2) not in registry:
+            return self.reply(404)
+        kind, name = m.groups()
+        ua = self.headers.get("X-Orig-UA", "")
+        uri = self.headers.get("X-Orig-URI", "")
+        real = not IGNORE_UA.search(ua) and not any(uri.startswith(p) for p in registry[name]["ignore_paths"])
+        if kind == "ping":
+            if real:
+                with lock:
+                    a = state["apps"].get(name)
+                    if a:
+                        a["last_used"] = time.time()
+                        a.pop("would_sleep", None)
+                        asleep = a.get("state") == "asleep"
+                        if a.get("state") == "sleeping":
+                            a["wake_after_sleep"] = True
+                if asleep:
+                    threading.Thread(target=wake_app, args=(name, "request"), daemon=True).start()
+            return self.reply(204)
+        # /wake: nginx got "connection refused" from the app
+        if not real:
+            return self.reply(503, b"asleep", extra=[("Retry-After", "30")])
+        with lock:
+            st = state["apps"][name].get("state")
+        with lock:
+            a = state["apps"][name]
+            up = all(container_state(c) == "running" for c in registry[name]["containers"])
+            broken = st == "awake" and up and time.time() - a.get("woke_at", 0) > 45
+        if broken:  # nginx got an error but the container is running: not asleep, so do not loop the "waking" page
+            return self.reply(502, b"The app is running but not answering (not asleep). Check its logs.")
+        if st != "waking":
+            threading.Thread(target=wake_app, args=(name, "visit"), daemon=True).start()
+        accept = self.headers.get("X-Orig-Accept", "")
+        if "text/html" in accept or not accept:
+            return self.reply(503, PAGE.format(title=registry[name]["title"]).encode(), "text/html; charset=utf-8", [("Retry-After", "3")])
+        return self.reply(503, b'{"waking":true}', "application/json", [("Retry-After", "3")])
+
+
+def main_loop():
+    while True:
+        try:
+            tick()
+        except Exception as e:  # never die: a crash must not leave apps stuck
+            print("tick failed:", repr(e), flush=True)
+            nucconf.event("idle", f"tick failed: {e!r}", "error")
+        time.sleep(TICK)
+
+
+def load_prev_state():
+    p = nucconf.read_json_safe(OUT_DIR + "/state.json", 200000)
+    if isinstance(p, dict):
+        state["held"] = [h for h in p.get("held", []) if isinstance(h, str)]
+        for n, a in (p.get("apps") or {}).items():
+            if isinstance(a, dict):
+                state["apps"][n] = {"last_used": time.time(), "state": a.get("state", "awake") if a.get("state") != "waking" else "asleep",
+                                    "slept_at": a.get("slept_at", 0)}
+
+
+def main():
+    global registry
+    registry = load_registry()
+    load_prev_state()
+    threading.Thread(target=main_loop, daemon=True).start()
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    nucconf.event("idle", f"nuc-idle started, {len(registry)} apps in registry")
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "wake-all":
+        if subprocess.run(["systemctl", "is-system-running"], capture_output=True, text=True).stdout.strip() == "stopping":
+            sys.exit(0)  # host is shutting down: nothing to wake
+        registry = load_registry()
+        load_prev_state()
+        for n in list(state["held"]):
+            state["apps"].setdefault(n, {"last_used": time.time(), "state": "asleep"})
+        wake_all("wake-all CLI")
+    elif cmd == "status":
+        print(json.dumps(nucconf.read_json_safe(OUT_DIR + "/state.json", 200000), indent=1))
+    else:
+        main()

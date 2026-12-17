@@ -5,3 +5,4 @@ OnFailure=notify-failure@%n.service
 Type=oneshot
 ExecStart=/usr/local/bin/homenuc-backup
 Nice=10
+Environment=HOME=/root XDG_CACHE_HOME=/var/cache/restic

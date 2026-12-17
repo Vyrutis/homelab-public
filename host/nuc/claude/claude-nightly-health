@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# claude-nightly-health: collect health facts with plain commands (0 tokens). Only when something is wrong,
+# ask Claude Haiku (no tools, one short call) to explain it in plain words and push that to ntfy.
+# Usage: claude-nightly-health [--dry]   timer: nightly 07:30. Topic read from file, never printed.
+set -u
+dry=0; [[ "${1:-}" == "--dry" ]] && dry=1
+facts=$(mktemp); trap 'rm -f "$facts"' EXIT
+{
+  docker ps -a --format '{{.Names}} {{.State}} {{.Status}}' | awk '$2!="running" || /unhealthy|Restarting/ {print "CONTAINER: "$0}'
+  systemctl --failed --no-legend --plain | awk '{print "FAILED UNIT: "$1}'
+  df -P / /data /srv 2>/dev/null | awk 'NR>1 && $5+0>=85 {print "DISK: "$6" "$5" used"}'
+  curl -fsS -m 10 'http://127.0.0.1:9090/api/v1/alerts' | python3 -c 'import sys,json
+for a in json.load(sys.stdin)["data"]["alerts"]: print("ALERT:",a["labels"].get("alertname"),a["state"])' 2>/dev/null
+  t=$(systemctl show homenuc-backup.service -p InactiveEnterTimestamp --value 2>/dev/null); last=$(date -d "$t" +%s 2>/dev/null)
+  [[ -n "$last" ]] && (( $(date +%s) - last > 129600 )) && echo "BACKUP: last run over 36 h ago"
+  [[ "$(systemctl show homenuc-backup.service -p Result --value 2>/dev/null)" == "success" ]] || echo "BACKUP: last run did not succeed"
+} > "$facts" 2>/dev/null
+[[ -s "$facts" ]] || { echo "healthy, nothing sent"; exit 0; }
+body=$(head -c 2500 "$facts")
+if (( dry )); then echo "$body"; exit 0; fi
+msg=$(printf '%s' "$body" | timeout 120 /home/user/.local/bin/claude -p --model haiku --tools "" --no-session-persistence --max-budget-usd 0.2 \
+  "Server health findings are on stdin. Write a push notification in plain words for a non-expert: first line = what is wrong in under 10 words, then at most 4 short lines: likely cause and the one thing to check. No markdown, no emoji." 2>/dev/null)
+[[ -n "$msg" ]] || msg="$body"
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+curl -fsS -m 15 -H "Title: Nightly check: problems" -H "Priority: default" -H "Tags: warning" -d "$msg" "http://127.0.0.1:8083/$topic" >/dev/null

@@ -7,6 +7,8 @@ cwd=$(jq -r '.cwd // empty' <<<"$in" 2>/dev/null)
 [[ "$cwd" == "$HOME/Projects/"* ]] || exit 0
 name=${cwd#"$HOME/Projects/"}; name=${name%%/*}
 [[ "$name" =~ ^[A-Za-z0-9_-]+$ ]] || exit 0
+# extra windows (tmux session p-<name>+N) get their own state file <name>+N.json
+ts=$(tmux display-message -t "${TMUX_PANE:-}" -p '#S' 2>/dev/null); [[ "$ts" =~ ^p-"$name"\+[0-9]+$ ]] && name=${ts#p-}
 d="$HOME/.claude/state/agents"; mkdir -p "$d"; f="$d/$name.json"
 cur=$(jq -r '.state // empty' "$f" 2>/dev/null)
 prompt=$(jq -r '.prompt // empty' "$f" 2>/dev/null)

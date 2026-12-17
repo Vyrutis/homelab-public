@@ -7,15 +7,17 @@ D=/srv/backups/dumps
 mkdir -p $D
 docker exec immich_postgres pg_dumpall --clean --if-exists --username=postgres | gzip > $D/immich.sql.gz.tmp && mv $D/immich.sql.gz.tmp $D/immich.sql.gz
 docker exec authentik-postgresql pg_dumpall --clean --if-exists --username=authentik | gzip > $D/authentik.sql.gz.tmp && mv $D/authentik.sql.gz.tmp $D/authentik.sql.gz
+docker exec paperless-db pg_dumpall --clean --if-exists --username=paperless | gzip > $D/paperless.sql.gz.tmp && mv $D/paperless.sql.gz.tmp $D/paperless.sql.gz
 docker exec vaultwarden /vaultwarden backup >/dev/null 2>&1 || echo "vaultwarden backup command failed" >&2
 find /srv/vaultwarden -maxdepth 1 -name 'db_*.sqlite3' -mtime +7 -delete
+restic unlock >/dev/null 2>&1 || true   # clears only stale locks (a crashed run once blocked forget/prune and the USB copy)
 restic cat config >/dev/null 2>&1 || restic init
 restic backup --tag homenuc --exclude-caches \
   --exclude /srv/immich/postgres --exclude /srv/prometheus --exclude /srv/jellyfin/cache \
   --exclude /srv/arr/*/logs --exclude /srv/arr/*/MediaCover --exclude /srv/arr/*/Backups --exclude /srv/arr/*/Definitions --exclude /srv/jellyfin/config.fresh --exclude /srv/jellyfin/import --exclude /srv/vaultwarden/db.sqlite3-wal \
-  --exclude /srv/authentik/postgres \
+  --exclude /srv/authentik/postgres --exclude /srv/paperless/pgdata --exclude /srv/paperless/redis \
   /srv/jellyfin/config /srv/pihole /srv/kuma /srv/vaultwarden /srv/audiobookshelf /srv/grafana /srv/homepage \
-  /srv/immich/library /srv/share /srv/arr /srv/authentik /srv/portainer /srv/seerr /srv/filebrowser /srv/ntfy /srv/scrutiny/config /srv/speedtest/config /srv/backrest/config /srv/minecraft/data /srv/cs2dash/data /srv/notes-sync /srv/drop /srv/bazarr/config /srv/cleanuparr/config /srv/changedetection/data $D /home/user/docker /etc/restic-password
+  /srv/immich/library /srv/share /srv/arr /srv/authentik /srv/portainer /srv/seerr /srv/filebrowser /srv/ntfy /srv/scrutiny/config /srv/speedtest/config /srv/backrest/config /srv/minecraft/data /srv/cs2dash/data /srv/notes-sync /srv/drop /srv/bazarr/config /srv/cleanuparr/config /srv/changedetection/data /srv/paperless $D /home/user/docker /etc/restic-password
 restic forget --tag homenuc --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 # second copy on the USB HDD (separate disk)
 restic -r /data/backups/restic copy --from-repo /srv/backups/restic --from-password-file /etc/restic-password

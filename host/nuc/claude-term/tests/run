@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Regression tests for claude.lab: run before every change to index.html / server.py.
+# Usage: tests/run [index.html] [server.py]   (defaults: the repo copies). Needs docker (zenika/alpine-chrome).
+set -u
+here=$(cd "$(dirname "$0")" && pwd); root=$(dirname "$here")
+page=${1:-$root/index.html}; srv=${2:-$root/server.py}
+fail=0
+out=$(python3 -I "$here/unit.py" "$srv" 2>&1); [ $? -ne 0 ] && fail=1; echo "$out" | grep -E "^(PASS|FAIL)|Error|Traceback" 
+port=$((20000 + RANDOM % 20000))
+python3 "$here/stub.py" "$page" $port & spid=$!; sleep 1
+dom=$(docker run --rm --network host zenika/alpine-chrome --no-sandbox --window-size=1400,900 --blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2 --virtual-time-budget=25000 --dump-dom http://127.0.0.1:$port/p/alpha 2>/dev/null)
+kill $spid 2>/dev/null
+res=$(printf '%s' "$dom" | python3 -c "import sys,re,html;m=re.search(r'<pre id=\"res\">(.*?)</pre>',sys.stdin.read(),re.S);print(html.unescape(m.group(1)) if m else 'FAIL page test did not finish (script error or blank page)')")
+echo "$res"
+echo "$res" | grep -q "^FAIL" && fail=1
+[ $fail = 0 ] && echo "ALL TESTS PASSED" || echo "TESTS FAILED"
+exit $fail

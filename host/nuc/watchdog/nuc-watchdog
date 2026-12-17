@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""nuc-watchdog: self-healing checks, run every minute by nuc-watchdog.timer (as root).
+
+Checks: 1 network, 2 DNS (Pi-hole), 3 Tailscale, 4 containers, 5 disk, 7 backup freshness.
+Every fix has a cooldown and an hourly cap, so a broken thing is never restarted in a storm.
+Escalation: notify -> restart the one service -> (network only) reboot.
+Use --dry-run to log what would be done without doing it. Never restarts dockerd.
+Containers listed in /var/lib/nuc-managed/*.list (written by nuc-load-guard etc.) or
+/etc/nuc-watchdog.ignore are left alone.
+"""
+import glob, json, os, shutil, socket, struct, subprocess, sys, time, urllib.request
+from datetime import datetime
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/lib/nuc"]
+try:
+    import nucconf  # settings written by the nuc.lab page; any problem -> built-in defaults
+    CFG = nucconf.load_config()["watchdog"]
+except Exception:
+    nucconf, CFG = None, {"maintenance": False}
+
+
+def on(name):
+    return bool(CFG.get(name, True))
+
+
+STATE = "/var/lib/nuc-watchdog/state.json"
+TOPIC_FILE = "/home/user/docker/ntfy/topic.txt"
+GATEWAY = "192.168.1.1"
+PIHOLE_IP = "192.168.1.10"
+BACKUP_ENV = "/etc/homenuc-backup.env"
+BACKUP_MAX_AGE = 26 * 3600
+DRY = "--dry-run" in sys.argv
+NOW = time.time()
+s = {}
+
+
+def log(msg):
+    print(f"{datetime.now():%H:%M:%S} {msg}", flush=True)
+
+
+def sh(cmd, timeout=30, env=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except Exception as e:  # timeout, missing binary
+        return 99, str(e)
+
+
+def act(desc, cmd, timeout=120, tell=True):
+    if nucconf and not DRY:
+        nucconf.event("watchdog", "auto-fix: " + desc, "warn")
+    log(("DRY-RUN: " if DRY else "ACTION: ") + desc)
+    if DRY:
+        return 0, ""
+    if tell:
+        notify("Auto-fix - " + desc[:70], f"The watchdog saw a problem and acted.\n\nWhy and what: {desc}", "default", "wrench")
+    return sh(cmd, timeout)
+
+
+def notify(title, msg, prio="default", tags=""):
+    log(f"notify [{prio}] {title}: {msg.splitlines()[0] if msg else ''}")
+    if DRY:
+        return
+    try:
+        topic = open(TOPIC_FILE).read().strip()
+        req = urllib.request.Request(f"http://127.0.0.1:8083/{topic}", data=msg.encode(),
+                                     headers={"Title": title, "Priority": prio, "Tags": tags})
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception as e:
+        log(f"ntfy failed: {e}")
+
+
+# ---- state helpers -------------------------------------------------------------------------
+def fail_age(key, bad):
+    """Seconds this check has been failing (0 if fine). Remembers the first failure time."""
+    since = s.setdefault("since", {})
+    if not bad:
+        since.pop(key, None)
+        return 0
+    since.setdefault(key, NOW)
+    return NOW - since[key]
+
+
+def alert(key, title, msg, prio="high", every=6 * 3600, tags="warning"):
+    """Send once per `every` seconds while a problem lasts."""
+    a = s.setdefault("alerted", {})
+    if NOW - a.get(key, 0) >= every:
+        a[key] = NOW
+        notify(title, msg, prio, tags)
+
+
+def recovered(key, title, msg):
+    if s.setdefault("alerted", {}).pop(key, None) is not None:
+        notify(title, msg, "default", "white_check_mark")
+
+
+def can_act(key, cooldown, per_hour):
+    if CFG.get("maintenance"):  # maintenance mode (nuc.lab): detect and alert, never repair
+        return False
+    acts = [t for t in s.setdefault("acts", {}).get(key, []) if NOW - t < 3600]
+    s["acts"][key] = acts
+    if acts and NOW - acts[-1] < cooldown:
+        return False
+    if len(acts) >= per_hour:
+        return False
+    acts.append(NOW)
+    return True
+
+
+def capped(key, per_hour):
+    """True when the hourly cap is used up (as opposed to just being in cooldown)."""
+    return len([x for x in s.get("acts", {}).get(key, []) if NOW - x < 3600]) >= per_hour
+
+
+# ---- 1 network -----------------------------------------------------------------------------
+def ping(host):
+    return sh(["ping", "-c2", "-W2", host], 10)[0] == 0
+
+
+def check_network():
+    gw = ping(GATEWAY)
+    wan = gw and (ping("1.1.1.1") or ping("8.8.8.8"))
+    s["net_ok"] = gw
+    age = fail_age("net", not gw)
+    wan_age = fail_age("wan", gw and not wan)
+    if gw:
+        if recovered("net", "Network is back", "The NUC reaches the router again."):
+            pass
+    else:
+        iface = (sh(["ip", "route", "show", "default"])[1].split(" dev ") + ["", "eno1"])[1].split()[0] or "eno1"
+        if age >= 300 and can_act("net-reconfigure", 600, 2):
+            act(f"network down {int(age)}s: networkctl reconfigure {iface}", ["networkctl", "reconfigure", iface])
+        if age >= 600 and can_act("net-networkd", 900, 2):
+            act("network down: restart systemd-networkd", ["systemctl", "restart", "systemd-networkd"])
+        uptime = float(open("/proc/uptime").read().split()[0])
+        if age >= 900 and uptime > 600 and on("network_reboot") and NOW - s.get("last_reboot", 0) > 3600:
+            s["last_reboot"] = NOW
+            save()
+            notify("Network down 15 min: rebooting", "Restarting the network did not help. Rebooting the NUC.", "urgent", "rotating_light")
+            act("network down 15 min: reboot", ["systemctl", "reboot"], tell=False)
+        alert("net", "Network is down", f"The NUC cannot reach the router ({int(age // 60)} min). Auto-fix running.", every=1800)
+    if wan_age >= 600:
+        alert("wan", "Internet is down", "The router answers but the internet does not (router or ISP). Nothing to fix on the NUC.", "default", 3 * 3600)
+    elif gw and wan:
+        recovered("wan", "Internet is back", "Internet works again.")
+
+
+# ---- 2 DNS (Pi-hole) -----------------------------------------------------------------------
+def dns_ok(server, names=("example.com", "cloudflare.com")):
+    for name in names:
+        qid = os.urandom(2)
+        q = qid + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00"
+        q += b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\x00\x00\x01\x00\x01"
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2)
+        try:
+            sock.sendto(q, (server, 53))
+            d = sock.recv(512)
+            if d[:2] == qid and (d[3] & 0xF) == 0 and struct.unpack(">H", d[6:8])[0] > 0:
+                return True
+        except OSError:
+            pass
+        finally:
+            sock.close()
+    return False
+
+
+def check_dns():
+    if not s.get("net_ok", True):
+        return
+    bad = not dns_ok(PIHOLE_IP) and dns_ok("1.1.1.1")  # Pi-hole broken but the internet resolves
+    age = fail_age("dns", bad)
+    if not bad:
+        recovered("dns", "DNS is back", "Pi-hole answers again.")
+        return
+    if age >= 150:
+        if can_act("pihole-restart", 600, 3):
+            act(f"Pi-hole not answering {int(age)}s: restart container", ["docker", "restart", "pihole"])
+        elif capped("pihole-restart", 3):
+            alert("dns", "Pi-hole DNS still broken", "Restarting the pihole container did not fix it (cap 3/hour reached). Whole house has no DNS.", "urgent", 1800, "rotating_light")
+
+
+# ---- 3 Tailscale ---------------------------------------------------------------------------
+def check_tailscale():
+    if not s.get("net_ok", True):
+        return
+    rc, out = sh(["tailscale", "status", "--json"], 10)
+    state, online = "Unknown", False
+    if rc == 0:
+        try:
+            d = json.loads(out)
+            state = d.get("BackendState", "Unknown")
+            online = state == "Running" and d.get("Self", {}).get("Online") is not False
+        except ValueError:
+            pass
+    age = fail_age("ts", not online)
+    if online:
+        recovered("ts", "Tailscale is back", "The NUC is on the tailnet again.")
+        return
+    if state == "NeedsLogin":
+        alert("ts", "Tailscale needs login", "tailscaled is up but logged out. Run: sudo tailscale up", "high")
+        return
+    if age >= 180:
+        if can_act("tailscaled-restart", 600, 3):
+            act(f"Tailscale {state} for {int(age)}s: restart tailscaled", ["systemctl", "restart", "tailscaled"])
+        elif capped("tailscaled-restart", 3):
+            alert("ts", "Tailscale still down", f"State {state}; restarting tailscaled did not help (cap 3/hour).", "high", 3 * 3600)
+
+
+# ---- 4 containers --------------------------------------------------------------------------
+def managed_names():
+    names = set()
+    for f in glob.glob("/var/lib/nuc-managed/*.list") + ["/etc/nuc-watchdog.ignore"]:
+        try:
+            names |= {l.strip() for l in open(f) if l.strip() and not l.startswith("#")}
+        except OSError:
+            pass
+    return names
+
+
+def check_containers():
+    rc, ids = sh(["docker", "ps", "-aq"], 15)
+    if rc != 0:
+        alert("docker", "Docker not answering", f"docker ps failed: {ids[:200]}", "urgent", 1800)
+        return
+    if not ids:
+        return
+    rc, out = sh(["docker", "inspect"] + ids.split(), 30)
+    try:
+        cs = json.loads(out)
+    except ValueError:
+        return
+    skip = managed_names()
+    seen = set()
+    for c in cs:
+        name = c["Name"].lstrip("/")
+        st = c["State"]
+        seen.add(name)
+        if name in skip or st.get("Paused") or st["Status"] in ("restarting", "removing"):
+            fail_age(f"c:{name}", False)
+            continue
+        health = st.get("Health", {}).get("Status")
+        bad = None
+        if st["Status"] == "running" and health == "unhealthy":
+            bad, wait, cmd = "unhealthy", 180, ["docker", "restart", name]
+        elif st["Status"] in ("exited", "dead") and (st.get("OOMKilled") or st["ExitCode"] not in (0, 137, 143)):
+            bad, wait, cmd = f"exited (code {st['ExitCode']}{', OOM' if st.get('OOMKilled') else ''})", 120, ["docker", "start", name]
+        age = fail_age(f"c:{name}", bad is not None)
+        if bad is None:
+            recovered(f"c:{name}", f"{name} is back", f"{name} is healthy again.")
+        elif age >= wait:
+            if can_act(f"c:{name}", 600, 3):
+                act(f"{name} {bad} for {int(age)}s: {cmd[1]}", cmd)
+            elif capped(f"c:{name}", 3):
+                alert(f"c:{name}", f"{name} will not stay up", f"{name} is {bad}. Auto-restart gave up (3 tries in 1 hour). Logs: lab logs {name}", "high", 3 * 3600)
+    for k in [k for k in s.get("since", {}) if k.startswith("c:") and k[2:] not in seen]:
+        s["since"].pop(k)
+
+
+# ---- 5 disk --------------------------------------------------------------------------------
+def check_disk():
+    if not os.path.ismount("/data"):
+        alert("data-mount", "/data is NOT mounted", "The media drive is missing. Containers may be writing to the root disk. Check the drive.", "urgent", 1800, "rotating_light")
+    else:
+        recovered("data-mount", "/data is mounted again", "Media drive is back.")
+    for mount in ("/", "/data"):
+        if not os.path.ismount(mount) and mount != "/":
+            continue
+        u = shutil.disk_usage(mount)
+        pct = round(u.used * 100 / u.total)
+        key = f"disk:{mount}"
+        if pct < 80:
+            recovered(key, f"{mount} disk OK", f"{mount} is at {pct}%.")
+            continue
+        if pct >= 85:
+            alert(key, f"{mount} is {pct}% full", f"{u.free // 2**30} GB free of {u.total // 2**30} GB.", "high" if pct >= 90 else "default", 12 * 3600)
+        if pct >= 90 and mount == "/" and can_act("disk-clean", 6 * 3600, 2):
+            act("root disk >=90%: vacuum journal, prune dangling images/build cache, apt clean", ["bash", "-c",
+                "journalctl --vacuum-size=300M; docker image prune -f; docker builder prune -f; apt-get clean"], 300, tell=False)
+            after = round(shutil.disk_usage("/").used * 100 / u.total)
+            notify("Root disk auto-clean", f"/ was {pct}%, now {after}%. Removed old logs, dangling images, build cache. Volumes untouched.", "default")
+
+
+# ---- 7 backup freshness --------------------------------------------------------------------
+def check_backup():
+    if NOW - s.get("backup_checked", 0) > 3 * 3600 or "backup_snaps" not in s:
+        env = dict(os.environ, RESTIC_PASSWORD_FILE="/etc/restic-password", HOME="/root", XDG_CACHE_HOME="/var/cache/restic")
+        try:
+            for l in open(BACKUP_ENV):
+                if "=" in l and not l.startswith("#"):
+                    k, v = l.strip().split("=", 1)
+                    env[k] = v.strip("'\"")
+        except OSError:
+            pass
+        rc, out = sh(["restic", "snapshots", "--latest", "3", "--json"], 120, env)
+        if rc == 0:
+            try:
+                snaps = sorted(json.loads(out), key=lambda x: x["time"])
+                s["backup_snaps"] = [[datetime.fromisoformat(x["time"][:19]).timestamp(),
+                                      x.get("summary", {}).get("total_bytes_processed", 0)] for x in snaps][-2:]
+                s["backup_checked"] = NOW
+                s.pop("backup_err", None)
+            except (ValueError, KeyError):
+                rc = 1
+        if rc != 0:
+            s["backup_err"] = out[:200]
+    snaps = s.get("backup_snaps", [])
+    if s.get("backup_err") and not snaps:
+        alert("backup-read", "Cannot read the backup repo", s["backup_err"], "high", 12 * 3600)
+        return
+    if not snaps:
+        return
+    age = NOW - snaps[-1][0]
+    if age > BACKUP_MAX_AGE:
+        alert("backup-stale", "Backup is stale", f"Newest snapshot is {int(age // 3600)} h old (limit 26 h). Check homenuc-backup.service.", "high", 12 * 3600)
+    else:
+        recovered("backup-stale", "Backup is fresh again", "A new snapshot exists.")
+    if len(snaps) == 2 and snaps[0][1] > 0 and snaps[1][1] < 0.7 * snaps[0][1]:
+        alert("backup-shrunk", "Backup got much smaller", f"Newest snapshot covers {snaps[1][1] // 2**20} MiB, previous {snaps[0][1] // 2**20} MiB. Something may be missing from the source.", "high", 24 * 3600)
+    elif len(snaps) == 2:
+        recovered("backup-shrunk", "Backup size normal", "Snapshot size is back to normal.")
+
+
+# ---- failed systemd units --------------------------------------------------------------------
+def check_units():
+    rc, out = sh(["systemctl", "--failed", "--plain", "--no-legend", "--type=service"], 15)
+    failed = {l.split()[0] for l in out.splitlines() if l.strip()} if rc == 0 else set()
+    for u in failed:
+        if u.startswith("notify-failure@"):
+            continue
+        if sh(["systemctl", "show", "-p", "OnFailure", "--value", u], 10)[1].strip():
+            continue  # already reports itself through notify-failure
+        alert(f"unit:{u}", f"Service failed: {u.removesuffix('.service')}", f"{u} is in failed state.\nLogs: journalctl -u {u} -n 30", "high", 24 * 3600)
+    for k in [k for k in s.get("alerted", {}) if k.startswith("unit:") and k[5:] not in failed]:
+        s["alerted"].pop(k)
+
+
+# ---- main ----------------------------------------------------------------------------------
+def save():
+    if DRY:
+        return
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE + ".tmp", "w") as f:
+        json.dump(s, f)
+    os.replace(STATE + ".tmp", STATE)
+
+
+def main():
+    global s
+    try:
+        s = json.load(open(STATE))
+    except (OSError, ValueError):
+        s = {}
+    gate = {"check_network": "network", "check_dns": "dns", "check_tailscale": "tailscale", "check_containers": "containers",
+            "check_disk": "disk", "check_backup": "backup", "check_units": "units"}
+    if CFG.get("maintenance") and not s.get("maint_noted"):
+        s["maint_noted"] = True
+        if nucconf and not DRY:
+            nucconf.event("watchdog", "maintenance mode on: no automatic repairs", "warn")
+    if not CFG.get("maintenance"):
+        s.pop("maint_noted", None)
+    for fn in (check_network, check_dns, check_tailscale, check_containers, check_disk, check_backup, check_units):
+        if not on(gate[fn.__name__]):
+            continue
+        try:
+            fn()
+        except Exception as e:  # one broken check must not stop the others
+            log(f"{fn.__name__} crashed: {e!r}")
+            alert(f"crash:{fn.__name__}", "Watchdog check crashed", f"{fn.__name__}: {e!r}", "default", 12 * 3600)
+    save()
+
+
+main()

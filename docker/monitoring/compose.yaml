@@ -11,6 +11,7 @@ services:
       - --web.listen-address=0.0.0.0:9090
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
       - /srv/prometheus:/prometheus
   node-exporter:
     image: prom/node-exporter:latest

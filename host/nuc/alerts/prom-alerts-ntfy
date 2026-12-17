@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Turn firing Prometheus alerts into plain ntfy messages (no Alertmanager needed).
+Message = one plain sentence first, technical detail after a blank line (open it in the ntfy app).
+Sends once when an alert starts, a reminder every 12 h while it lasts, and "back to normal" when it ends.
+State: ~/.local/state/prom-alerts.json. Topic is read from a file, never printed."""
+import json, os, sys, time, urllib.request
+PROM = "http://127.0.0.1:9090/api/v1/alerts"
+NTFY = "http://127.0.0.1:8083/"
+TOPIC = open("/home/user/docker/ntfy/topic.txt").read().strip()
+STATE = os.path.expanduser("~/.local/state/prom-alerts.json")
+REMIND = 12 * 3600
+
+def post(title, body, prio="default", tags=""):
+    req = urllib.request.Request(NTFY + TOPIC, data=body.encode(), method="POST",
+                                 headers={"Title": title, "Priority": prio, "Tags": tags})
+    urllib.request.urlopen(req, timeout=15).read()
+
+try:
+    st = json.load(open(STATE))
+except Exception:
+    st = {"sent": {}, "fails": 0}
+now = time.time()
+try:
+    alerts = json.load(urllib.request.urlopen(PROM, timeout=10))["data"]["alerts"]
+    st["fails"] = 0
+except Exception:
+    st["fails"] = st.get("fails", 0) + 1
+    if st["fails"] == 10:   # ~10 min of silence from Prometheus itself
+        post("Monitoring stopped", "Prometheus is not answering, so server alerts are blind.\n\nDetail: http://127.0.0.1:9090 unreachable for 10 checks.", "high", "warning")
+    os.makedirs(os.path.dirname(STATE), exist_ok=True); json.dump(st, open(STATE, "w")); sys.exit(0)
+
+firing = {}
+for a in alerts:
+    if a.get("state") == "firing":
+        firing[a["labels"]["alertname"] + "|" + a["labels"].get("mountpoint", "")] = a
+for k, a in firing.items():
+    last = st["sent"].get(k)
+    if last and now - last < REMIND:
+        continue
+    an = a["annotations"]; sev = a["labels"].get("severity", "normal")
+    post(an.get("title", a["labels"]["alertname"]),
+         an.get("summary", "") + ("\n\nDetails:\n" + an["detail"] if an.get("detail") else ""),
+         "high" if sev == "high" else "default", "warning" if sev == "high" else "information_source")
+    st["sent"][k] = now
+for k in list(st["sent"]):
+    if k not in firing:
+        name = k.split("|")[0]
+        post("Back to normal", f"The earlier problem ({name}) has cleared on its own.", "low", "white_check_mark")
+        del st["sent"][k]
+os.makedirs(os.path.dirname(STATE), exist_ok=True)
+json.dump(st, open(STATE, "w"))

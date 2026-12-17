@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""claude-doc-drift: weekly check that docs/homenuc.md matches the live server. No model call (0 tokens).
+Compares running container names and nginx *.lab vhosts against names mentioned in the docs; pushes the diff to ntfy.
+Usage: claude-doc-drift [--dry]. Topic read from file, never printed."""
+import re, subprocess, sys, urllib.request
+from pathlib import Path
+H = Path.home()
+docs = (H / "Projects/homelab/docs/homenuc.md").read_text().lower()
+def sh(*a):
+    return subprocess.run(a, capture_output=True, text=True, timeout=30).stdout
+running = [n for n in sh("docker", "ps", "--format", "{{.Names}}").split() if n]
+vhosts = sorted({f.stem for f in (H / "docker/nginx/conf.d").glob("*.conf")})
+missing = [n for n in running if n.lower() not in docs and n.lower().split("-")[0] not in docs]
+missing_v = [v for v in vhosts if v.lower() not in docs]
+live_docker = {p.name for p in (H / "docker").iterdir() if p.is_dir() and not ".bak" in p.name}
+repo_docker = {p.name for p in (H / "Projects/homelab/docker").iterdir() if p.is_dir()}
+unmirrored = sorted(live_docker - repo_docker)
+lines = []
+if missing: lines.append("Containers not in the docs: " + ", ".join(missing))
+if missing_v: lines.append("nginx configs not in the docs: " + ", ".join(missing_v))
+if unmirrored: lines.append("~/docker folders not mirrored in the repo: " + ", ".join(unmirrored))
+if not lines:
+    print("docs match, nothing sent"); sys.exit(0)
+msg = "\n".join(lines)
+if "--dry" in sys.argv:
+    print(msg); sys.exit(0)
+topic = (H / "docker/ntfy/topic.txt").read_text().strip()
+req = urllib.request.Request(f"http://127.0.0.1:8083/{topic}", data=msg.encode(), headers={"Title": "Docs are out of date", "Tags": "memo"})
+urllib.request.urlopen(req, timeout=15).read()

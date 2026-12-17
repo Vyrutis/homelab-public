@@ -11,6 +11,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f4efe3">
 <style>
+/*fx-base: quick press feedback*/
+a,button,input,select,textarea,summary,[role=button]{transition:background-color .12s cubic-bezier(.215,.61,.355,1),color .12s cubic-bezier(.215,.61,.355,1),border-color .12s cubic-bezier(.215,.61,.355,1),box-shadow .12s,opacity .12s,transform .12s cubic-bezier(.215,.61,.355,1);-webkit-tap-highlight-color:transparent}
+button:active,.btn:active,[role=button]:active,summary:active{transform:scale(.95);transition-duration:.05s}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
+@keyframes tin{from{opacity:0;transform:translateX(-50%) translateY(-8px)}}
+#toast.show{animation:tin .16s cubic-bezier(.215,.61,.355,1)}
+
 :root{--paper:#f4efe3;--ink:#2b2a26;--muted:#8a8576;--note:#ffe978;--note2:#ffd966;--blocked:#ffb5a8;--line:#d9d2bf}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%}

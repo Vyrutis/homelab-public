@@ -26,7 +26,8 @@ main{max-width:none!important;padding:0!important;display:block!important}
 .agroup .alabel{font-size:12px;letter-spacing:.9px;text-transform:uppercase;color:var(--dim);display:flex;gap:8px;align-items:baseline;margin:0 2px}
 .agroup .alabel small{font-size:11px;opacity:.7;letter-spacing:0}
 .agroup .agrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
-.agroup .app{flex-direction:row;justify-content:flex-start;gap:12px;padding:7px 10px 7px 7px;border-radius:16px;border-color:var(--line);background:var(--card2)}
+@media(min-width:721px){.agroup .agrid{display:flex;flex-wrap:wrap;gap:6px}.agroup .app{width:auto;max-width:100%}}
+.agroup .app{flex-direction:row;justify-content:flex-start;gap:12px;padding:7px 14px 7px 7px;border-radius:16px;border-color:var(--line);background:var(--card2)}
 .agroup .app .ic{width:38px;height:38px;border-radius:12px;flex:none}
 .agroup .app span{font-size:13.5px;color:var(--tx)}
 .agroup .app.down:after{top:6px;right:8px}
@@ -164,3 +165,7 @@ main{max-width:none!important;padding:0!important;display:block!important}
   #hist .meterrow .beats{grid-column:1/-1;grid-row:2}
   #hist .meterrow .v{min-width:0}
 }
+
+/* collapsible service history */
+.card>h2.tog{cursor:pointer;user-select:none}.card>h2.tog .chev{width:18px;height:18px;margin:0 0 0 12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--dim);transition:transform .3s}
+.card>h2.tog[aria-expanded=true] .chev{transform:rotate(180deg)}.card>h2.tog:hover .chev{color:var(--tx)}

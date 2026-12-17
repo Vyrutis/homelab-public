@@ -1,0 +1,53 @@
+# Prometheus alert rules. `summary` = one plain sentence (what is wrong, what it means).
+# `detail` = the numbers, only shown when you open the message in the ntfy app.
+groups:
+  - name: homenuc
+    rules:
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint=~"/|/data",fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{mountpoint=~"/|/data",fstype!~"tmpfs|overlay"} < 0.15
+        for: 10m
+        labels: {severity: high}
+        annotations:
+          title: "Disk is almost full"
+          summary: "The {{ $labels.mountpoint }} disk is nearly full. Things may stop working if it fills up."
+          detail: "{{ $labels.mountpoint }}: {{ $value | humanizePercentage }} free. Device {{ $labels.device }}."
+      - alert: DiskFillingFast
+        expr: predict_linear(node_filesystem_avail_bytes{mountpoint=~"/|/data",fstype!~"tmpfs|overlay"}[6h], 24*3600) < 0
+        for: 30m
+        labels: {severity: normal}
+        annotations:
+          title: "Disk will be full within a day"
+          summary: "The {{ $labels.mountpoint }} disk is filling up quickly and will run out of space within about a day."
+          detail: "{{ $labels.mountpoint }}: {{ $value | humanize1024 }}B predicted free in 24 h at the last 6 h rate."
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.08
+        for: 10m
+        labels: {severity: high}
+        annotations:
+          title: "Server is low on memory"
+          summary: "The server is almost out of memory. Apps may slow down or get killed."
+          detail: "{{ $value | humanizePercentage }} of RAM still available."
+      - alert: CpuBusy
+        expr: 100 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100 > 90
+        for: 20m
+        labels: {severity: normal}
+        annotations:
+          title: "Server has been very busy"
+          summary: "The server has been working flat out for 20 minutes. Something may be stuck."
+          detail: "CPU at {{ $value | printf \"%.0f\" }}% averaged over 5 min. Top containers are on the Monitoring page."
+      - alert: TooHot
+        expr: max(node_hwmon_temp_celsius{chip="platform_coretemp_0"}) > 85
+        for: 5m
+        labels: {severity: high}
+        annotations:
+          title: "Server is too hot"
+          summary: "The server is running too hot. Check that nothing blocks its airflow."
+          detail: "CPU package temperature {{ $value | printf \"%.0f\" }} C."
+      - alert: MetricsDown
+        expr: up{job="node"} == 0
+        for: 3m
+        labels: {severity: normal}
+        annotations:
+          title: "Server stats stopped"
+          summary: "The server statistics collector stopped, so the graphs and these alerts are blind."
+          detail: "node-exporter is not answering on port 9100."

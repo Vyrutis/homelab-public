@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""nuc-load-guard: sheds load from the least important containers when the NUC is stressed.
+Run every minute by nuc-load-guard.timer (root). Reversible: it only throttles (docker update --cpus),
+pauses or stops containers, and remembers exactly what it touched so it can undo it.
+
+Signals (worst one wins):            level 1        level 2        level 3
+  CPU package temperature (C)        >= 80          >= 88          >= 95
+  CPU pressure (PSI some, avg60 %)   >= 40          >= 70          -
+  Free RAM (MemAvailable)            < 2 GiB        < 1 GiB        < 512 MiB
+  Disk IO pressure (PSI full avg60)  >= 20          >= 40          -
+Actions (cumulative; list order = least important first):
+  level 1: throttle background jobs to 0.5 CPU (RAM pressure: stop the RAM hogs instead)
+  level 2: pause background + media-automation containers
+  level 3: also pause Immich, throttle Jellyfin to 2 CPUs
+Never touched: pihole, nginx, tailscale, authentik, vaultwarden, ntfy, prometheus, databases.
+Step up after 2 bad samples in a row (level 3: immediately), step down after 5 calm minutes.
+--dry-run logs only. --simulate temp=90 mem=900 cpu=50 io=0 fakes the readings (implies --dry-run).
+"""
+import glob, json, os, subprocess, sys, time, urllib.request
+from datetime import datetime
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/lib/nuc"]
+try:
+    import nucconf  # settings written by the nuc.lab page; any problem -> built-in defaults
+    CFG = nucconf.load_config()["guard"]
+except Exception:
+    nucconf = None
+    CFG = {"enabled": True, "temp": [80, 88, 95], "cpu": [40, 70], "mem": [2048, 1024, 512], "io": [20, 40], "throttle_cpus": 0.5}
+
+STATE = os.environ.get("NUC_GUARD_STATE", "/var/lib/nuc-load-guard/state.json")  # override = test state, also saved in dry-run
+MANAGED = "/var/lib/nuc-managed/load-guard.list"
+TOPIC_FILE = "/home/user/docker/ntfy/topic.txt"
+
+THROTTLE = ["immich_machine_learning", "qbittorrent", "bazarr", "changedetection", "cleanuparr", "scrutiny",
+            "speedtest-tracker", "paperless"]
+PAUSE_2 = ["immich_machine_learning", "qbittorrent", "bazarr", "changedetection", "cleanuparr", "flaresolverr",
+           "speedtest-tracker", "paperless", "scrutiny", "sonarr", "radarr", "prowlarr"]
+PAUSE_3 = ["immich_server"]
+THROTTLE_3 = {"jellyfin": 2.0}
+RAM_STOP = ["immich_machine_learning", "paperless", "changedetection"]  # freed by stopping, not pausing
+RAM_STOP_3 = ["immich_server"]
+
+DRY = "--dry-run" in sys.argv or "--simulate" in sys.argv
+SIM = dict(a.split("=") for a in sys.argv if "=" in a)
+NOW = time.time()
+
+
+def log(m):
+    print(f"{datetime.now():%H:%M:%S} {m}", flush=True)
+
+
+def sh(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except Exception as e:
+        return 99, str(e)
+
+
+def notify(title, msg, prio="default", tags=""):
+    log(f"notify [{prio}] {title}: {msg}")
+    if DRY:
+        return
+    try:
+        topic = open(TOPIC_FILE).read().strip()
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:8083/{topic}", data=msg.encode(),
+                               headers={"Title": title, "Priority": prio, "Tags": tags}), timeout=10).read()
+    except Exception as e:
+        log(f"ntfy failed: {e}")
+
+
+def psi(name, kind, field="avg60"):
+    for line in open(f"/proc/pressure/{name}"):
+        p = line.split()
+        if p[0] == kind:
+            return float(dict(x.split("=") for x in p[1:])[field])
+    return 0.0
+
+
+def temp_c():
+    best = 0.0
+    for z in glob.glob("/sys/class/thermal/thermal_zone*"):
+        try:
+            if open(f"{z}/type").read().strip() == "x86_pkg_temp":
+                return int(open(f"{z}/temp").read()) / 1000
+            best = max(best, int(open(f"{z}/temp").read()) / 1000)
+        except OSError:
+            pass
+    return best
+
+
+def mem_avail_mib():
+    for line in open("/proc/meminfo"):
+        if line.startswith("MemAvailable"):
+            return int(line.split()[1]) // 1024
+    return 99999
+
+
+def level_of(v, steps):  # steps = thresholds for level 1,2,3
+    return sum(1 for t in steps if v >= t)
+
+
+def measure():
+    t = float(SIM.get("temp", temp_c()))
+    m = float(SIM.get("mem", mem_avail_mib()))
+    c = float(SIM.get("cpu", psi("cpu", "some")))
+    io = float(SIM.get("io", psi("io", "full")))
+    lv = {"temp": level_of(t, CFG["temp"]), "cpu": level_of(c, tuple(CFG["cpu"]) + (999,)),
+          "mem": sum(1 for x in CFG["mem"] if m < x), "io": level_of(io, tuple(CFG["io"]) + (999,))}
+    return t, m, c, io, lv
+
+
+def container_info(name):
+    rc, out = sh(["docker", "inspect", "-f", "{{.State.Status}} {{.HostConfig.NanoCpus}}", name])
+    if rc != 0:
+        return None
+    st, nano = out.split()
+    return st, int(nano)
+
+
+def act(desc, cmd):
+    log(("DRY-RUN: " if DRY else "ACTION: ") + desc)
+    return (0, "") if DRY else sh(cmd)
+
+
+def apply(level, ram_level, st):
+    """Bring containers to the state wanted for `level`; st['touched'] = {name: {...}} is what we changed."""
+    t = st.setdefault("touched", {})
+    want_throttle, want_pause, want_stop = {}, [], []
+    if level >= 1:
+        want_throttle = {n: CFG["throttle_cpus"] for n in THROTTLE}
+    if level >= 2:
+        want_pause = list(PAUSE_2)
+    if level >= 3:
+        want_pause += PAUSE_3
+        want_throttle.update(THROTTLE_3)
+    if ram_level >= 1:
+        want_stop = list(RAM_STOP)
+    if ram_level >= 3:
+        want_stop += RAM_STOP_3
+    want_pause = [n for n in want_pause if n not in want_stop]
+    for n in want_stop:
+        want_throttle.pop(n, None)
+    for n in want_pause:
+        want_throttle.pop(n, None)
+
+    # undo what is no longer wanted
+    for n, rec in list(t.items()):
+        wanted = (rec["how"] == "stop" and n in want_stop) or (rec["how"] == "pause" and n in want_pause) \
+                 or (rec["how"] == "throttle" and n in want_throttle and want_throttle[n] == rec["cpus"])
+        if wanted:
+            continue
+        if rec["how"] == "stop":
+            act(f"restore: start {n}", ["docker", "start", n])
+        elif rec["how"] == "pause":
+            act(f"restore: unpause {n}", ["docker", "unpause", n])
+        else:
+            act(f"restore: {n} cpus back to {rec['orig']}", ["docker", "update", f"--cpus={rec['orig']}", n])
+        t.pop(n)
+
+    def remember(n, how, **kw):
+        t[n] = {"how": how, **kw}
+
+    for n in want_stop:
+        info = container_info(n)
+        if info and info[0] == "running" and n not in t:
+            act(f"stop {n} (RAM low)", ["docker", "stop", n])
+            remember(n, "stop")
+    for n in want_pause:
+        info = container_info(n)
+        if info and info[0] == "running" and n not in t:
+            act(f"pause {n}", ["docker", "pause", n])
+            remember(n, "pause")
+    for n, cpus in want_throttle.items():
+        info = container_info(n)
+        if info and info[0] == "running" and n not in t:
+            act(f"throttle {n} to {cpus} CPU", ["docker", "update", f"--cpus={cpus}", n])
+            remember(n, "throttle", cpus=cpus, orig=round(info[1] / 1e9, 2))
+
+    # tell nuc-watchdog to leave stopped/paused containers alone while we hold them
+    if not DRY:
+        os.makedirs(os.path.dirname(MANAGED), exist_ok=True)
+        with open(MANAGED, "w") as f:
+            f.write("\n".join(n for n, r in t.items() if r["how"] != "throttle") + "\n")
+
+
+def main():
+    try:
+        st = json.load(open(STATE))
+    except (OSError, ValueError):
+        st = {}
+    temp, mem, cpu, io, lv = measure()
+    raw = max(lv.values()) if CFG["enabled"] else 0
+    if not CFG["enabled"]:  # switched off on nuc.lab: give everything back straight away
+        st["level"], st["up"], st["calm"] = 0, 0, 0
+    cur = st.get("level", 0)
+    up = st.get("up", 0)
+    calm = st.get("calm", 0)
+    if raw > cur:
+        up += 1
+        calm = 0
+        if raw >= 3 or up >= 2:
+            cur, up = raw, 0
+    elif raw < cur:
+        up, calm = 0, calm + 1
+        if calm >= 5:
+            cur, calm = cur - 1, 0
+    else:
+        up, calm = 0, 0
+    why = ", ".join(f"{k}=L{v}" for k, v in lv.items() if v)
+    log(f"temp={temp:.0f}C mem={mem:.0f}MiB cpu_psi={cpu:.0f}% io_psi={io:.0f}% -> raw L{raw}, level L{cur}" + (f" ({why})" if why else ""))
+    prev = st.get("level", 0)
+    apply(cur, lv["mem"] if cur else 0, st)
+    if cur != prev and nucconf and not DRY:
+        nucconf.event("guard", f"level {prev} -> {cur} ({why or 'calm'})", "warn" if cur > prev else "info")
+    if cur != prev:
+        if cur > prev:
+            names = ", ".join(sorted(st.get("touched", {}))) or "nothing running"
+            notify(f"Load guard: level {cur}", f"Reason: {why or 'calming down'}. Temp {temp:.0f}C, free RAM {mem:.0f} MiB, "
+                   f"CPU pressure {cpu:.0f}%, IO pressure {io:.0f}%. Held back: {names}.", "high" if cur >= 2 else "default", "fire")
+        elif cur == 0:
+            notify("Load guard: back to normal", "Everything restarted/unthrottled.", "default", "white_check_mark")
+    st.update(level=cur, up=up, calm=calm)
+    if not DRY or "NUC_GUARD_STATE" in os.environ:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        json.dump(st, open(STATE + ".tmp", "w"))
+        os.replace(STATE + ".tmp", STATE)
+
+
+main()

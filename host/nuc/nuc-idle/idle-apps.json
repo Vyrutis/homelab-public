@@ -1,0 +1,5 @@
+{"apps": {
+  "dozzle":         {"title": "Dozzle (logs.lab)",          "containers": ["dozzle"],         "default_idle_min": 120},
+  "filebrowser":    {"title": "Filebrowser (failai.lab)",   "containers": ["filebrowser"],    "default_idle_min": 60},
+  "audiobookshelf": {"title": "Audiobookshelf (knygynas.lab)", "containers": ["audiobookshelf"], "default_idle_min": 90}
+}}

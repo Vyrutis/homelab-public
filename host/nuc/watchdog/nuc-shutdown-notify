@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Called by nuc-shutdown-notify.service on stop (runs while ntfy/docker are still up). Sends "going down" to ntfy.
+topic=$(cat /home/user/docker/ntfy/topic.txt)
+jobs=$(systemctl list-jobs --no-legend 2>/dev/null)
+if   grep -q 'reboot\.target'   <<<"$jobs"; then what="rebooting";     title="Server is rebooting"; pri=default
+elif grep -qE 'poweroff\.target|halt\.target' <<<"$jobs"; then what="powering off"; title="Server is powering off"; pri=high
+elif grep -q 'kexec\.target'    <<<"$jobs"; then what="rebooting (kexec)"; title="Server is rebooting"; pri=default
+else what="not shutting down (this notifier was stopped by hand)"; title="Shutdown notifier stopped"; pri=low; fi
+who=$(who | awk '{print $1}' | sort -u | tr '\n' ' ')
+curl -fsS -m 5 -H "Title: $title" -H "Priority: $pri" -H "Tags: electric_plug" \
+  -d "$(printf 'The server is %s now.\n\nTime: %s\nUptime: %s\nLogged in: %s' "$what" "$(date '+%F %T')" "$(uptime -p)" "${who:-nobody}")" \
+  "http://127.0.0.1:8083/$topic" >/dev/null || true
